@@ -2,13 +2,13 @@
 
 Aplikacja webowa do szybkiego wystawiania faktur sprzedaży i porządkowania kosztów.
 
-## Publiczny link testowy
+## Stały link testowy
 
-Aktualny link testowy:
+[https://cholesterolcalkowity200mg-droid.github.io/faktury-ksef-app/](https://cholesterolcalkowity200mg-droid.github.io/faktury-ksef-app/)
 
-[https://6a1026431cc3be.lhr.life](https://6a1026431cc3be.lhr.life)
+Repozytorium:
 
-Uwaga: link działa, gdy tunel jest aktywny na moim komputerze. Jeśli wygaśnie, trzeba wygenerować nowy.
+[https://github.com/cholesterolcalkowity200mg-droid/faktury-ksef-app](https://github.com/cholesterolcalkowity200mg-droid/faktury-ksef-app)
 
 ## Co działa teraz
 
