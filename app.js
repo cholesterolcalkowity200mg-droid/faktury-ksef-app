@@ -124,6 +124,8 @@ const dom = {
   activeSellerInfo: document.getElementById("activeSellerInfo"),
 
   buyerSearchInput: document.getElementById("buyerSearch"),
+  buyerOnlineLookupBtn: document.getElementById("buyerOnlineLookupBtn"),
+  buyerLookupStatus: document.getElementById("buyerLookupStatus"),
   buyerSuggestions: document.getElementById("buyerSuggestions"),
   buyerNameInput: document.getElementById("buyerName"),
   buyerNipInput: document.getElementById("buyerNip"),
@@ -223,6 +225,7 @@ const dom = {
   saveSellerBtn: document.getElementById("saveSellerBtn"),
   sellerFormOnlineLookupBtn: document.getElementById("sellerFormOnlineLookupBtn"),
   saveBuyerFromFormBtn: document.getElementById("saveBuyerFromFormBtn"),
+  buyerFormOnlineLookupBtn: document.getElementById("buyerFormOnlineLookupBtn"),
   addBuyerFromFormBtn: document.getElementById("addBuyerFromFormBtn"),
   exportMonthCsvBtn: document.getElementById("exportMonthCsvBtn"),
   bulkQueueKsefBtn: document.getElementById("bulkQueueKsefBtn"),
@@ -242,6 +245,7 @@ let itemPresets = [];
 let previewInvoiceId = "";
 let draftSaveTimer = null;
 let sellerLookupInProgress = false;
+let buyerLookupInProgress = false;
 
 const costPdfDb = openCostPdfDb();
 
@@ -326,6 +330,7 @@ function bindEvents() {
   dom.sellersPanelSearch.addEventListener("input", renderSellersPanel);
 
   dom.buyerSearchInput.addEventListener("input", onBuyerSearch);
+  dom.buyerOnlineLookupBtn.addEventListener("click", onBuyerOnlineLookupFromMain);
   dom.buyersPanelSearch.addEventListener("input", renderBuyersPanel);
 
   dom.newInvoiceBtn.addEventListener("click", resetFormForNewInvoice);
@@ -338,6 +343,7 @@ function bindEvents() {
 
   dom.saveSellerBtn.addEventListener("click", onSaveSeller);
   dom.sellerFormOnlineLookupBtn.addEventListener("click", onSellerOnlineLookupFromForm);
+  dom.buyerFormOnlineLookupBtn.addEventListener("click", onBuyerOnlineLookupFromForm);
   dom.saveBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
   dom.addBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
 
@@ -1445,17 +1451,22 @@ function onBuyerSearch() {
   const query = dom.buyerSearchInput.value.trim().toLowerCase();
   if (!query) {
     dom.buyerSuggestions.hidden = true;
+    setBuyerLookupStatus("");
     return;
   }
 
-  const matches = buyers.filter((buyer) => searchBuyer(buyer, query)).slice(0, 10);
-  if (matches.length === 0) {
-    dom.buyerSuggestions.hidden = true;
-    return;
-  }
+  setBuyerLookupStatus("");
+  const localMatches = findLocalBuyerMatches(query);
+  renderBuyerSuggestions(localMatches, []);
+}
 
+function findLocalBuyerMatches(query) {
+  return buyers.filter((buyer) => searchBuyer(buyer, query)).slice(0, 10);
+}
+
+function renderBuyerSuggestions(localMatches, onlineCandidates) {
   dom.buyerSuggestions.innerHTML = "";
-  matches.forEach((buyer) => {
+  localMatches.forEach((buyer) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "suggestion-item";
@@ -1464,7 +1475,144 @@ function onBuyerSearch() {
     dom.buyerSuggestions.appendChild(btn);
   });
 
+  (onlineCandidates || []).forEach((candidate) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "suggestion-item";
+    btn.textContent = `[online] ${candidate.name || "(brak nazwy)"} | ${candidate.nip ? `NIP: ${candidate.nip}` : `KRS: ${candidate.krs || "-"}`} | ${candidate.address || candidate.city || "-"}`;
+    btn.addEventListener("click", async () => {
+      dom.buyerSuggestions.hidden = true;
+      try {
+        await applyOnlineBuyerCandidate(candidate);
+      } catch (error) {
+        setBuyerLookupStatus(`Nie udało się pobrać danych: ${error && error.message ? error.message : "nieznany błąd"}`);
+      }
+    });
+    dom.buyerSuggestions.appendChild(btn);
+  });
+
+  if (localMatches.length === 0 && (!onlineCandidates || onlineCandidates.length === 0)) {
+    dom.buyerSuggestions.hidden = true;
+    return;
+  }
+
   dom.buyerSuggestions.hidden = false;
+}
+
+async function onBuyerOnlineLookupFromMain() {
+  const query = dom.buyerSearchInput.value.trim();
+  await runBuyerOnlineLookup(query);
+}
+
+async function onBuyerOnlineLookupFromForm() {
+  const query = dom.buyerNipInput.value.trim()
+    || dom.buyerNameInput.value.trim()
+    || dom.buyerAddressInput.value.trim();
+  if (query) {
+    dom.buyerSearchInput.value = query;
+  }
+  await runBuyerOnlineLookup(query);
+}
+
+async function runBuyerOnlineLookup(rawQuery) {
+  const query = String(rawQuery || "").trim();
+  if (!query) {
+    alert("Podaj NIP, REGON albo fragment nazwy nabywcy.");
+    return;
+  }
+
+  if (buyerLookupInProgress) return;
+  buyerLookupInProgress = true;
+  dom.buyerOnlineLookupBtn.disabled = true;
+  dom.buyerFormOnlineLookupBtn.disabled = true;
+  setBuyerLookupStatus("Szukanie danych nabywcy w rejestrach online...");
+
+  try {
+    const onlineCandidates = await findBuyerOnlineCandidates(query);
+    const localMatches = findLocalBuyerMatches(query.toLowerCase());
+
+    if (onlineCandidates.length === 0) {
+      setBuyerLookupStatus("Brak wyników online. Sprawdź zapytanie lub spróbuj innej frazy.");
+      renderBuyerSuggestions(localMatches, []);
+      return;
+    }
+
+    if (onlineCandidates.length === 1) {
+      await applyOnlineBuyerCandidate(onlineCandidates[0]);
+      return;
+    }
+
+    renderBuyerSuggestions(localMatches, onlineCandidates);
+    setBuyerLookupStatus(`Znaleziono ${onlineCandidates.length} wyników online. Wybierz właściwy podmiot z listy.`);
+  } catch (error) {
+    setBuyerLookupStatus(`Błąd wyszukiwania online: ${error && error.message ? error.message : "nieznany błąd"}`);
+  } finally {
+    buyerLookupInProgress = false;
+    dom.buyerOnlineLookupBtn.disabled = false;
+    dom.buyerFormOnlineLookupBtn.disabled = false;
+  }
+}
+
+function setBuyerLookupStatus(message) {
+  dom.buyerLookupStatus.textContent = message || "";
+}
+
+async function findBuyerOnlineCandidates(query) {
+  const digits = extractDigits(query);
+  if (digits.length === 10) {
+    const candidate = await lookupSellerByNipFromMf(digits);
+    if (candidate) return [candidate];
+    return await searchKrsCandidates({ nip: digits, originalQuery: query });
+  }
+
+  if (digits.length === 9 || digits.length === 14) {
+    const candidate = await lookupSellerByRegonFromMf(digits);
+    if (candidate) return [candidate];
+    return await searchKrsCandidates({ regon: digits, originalQuery: query });
+  }
+
+  if (query.length < 3) {
+    throw new Error("wpisz minimum 3 znaki nazwy lub pełny NIP/REGON");
+  }
+
+  return await searchKrsCandidates({ name: query, originalQuery: query });
+}
+
+async function applyOnlineBuyerCandidate(candidate) {
+  const full = candidate && candidate.source === "KRS"
+    ? await hydrateKrsSellerCandidate(candidate)
+    : candidate;
+  if (!full) {
+    setBuyerLookupStatus("Nie udało się pobrać pełnych danych podmiotu.");
+    return;
+  }
+
+  const existing = findExistingBuyer(full);
+  if (existing) {
+    fillBuyerIntoForm(existing);
+    setBuyerLookupStatus("Znaleziono i ustawiono istniejącego nabywcę z bazy lokalnej.");
+    return;
+  }
+
+  fillBuyerIntoForm({
+    name: full.name || "",
+    nip: full.nip || "",
+    regon: full.regon || "",
+    address: full.address || "",
+  });
+  setBuyerLookupStatus("Dane pobrane online. Kliknij „Zapisz nabywcę”, aby dodać go do listy.");
+}
+
+function findExistingBuyer(candidate) {
+  const normalizedNip = normalizeDigits(candidate.nip);
+  const normalizedRegon = normalizeDigits(candidate.regon);
+  return buyers.find((buyer) => {
+    const buyerNip = normalizeDigits(buyer.nip);
+    const buyerRegon = normalizeDigits(buyer.regon);
+    if (normalizedNip && buyerNip && normalizedNip === buyerNip) return true;
+    if (normalizedRegon && buyerRegon && normalizedRegon === buyerRegon) return true;
+    return normalizeText(buyer.name) === normalizeText(candidate.name) && normalizeText(buyer.address) === normalizeText(candidate.address);
+  }) || null;
 }
 
 function fillBuyerIntoForm(buyer) {
@@ -1491,6 +1639,7 @@ function saveBuyerFromForm() {
   }
 
   rememberBuyer(buyer);
+  setBuyerLookupStatus("Nabywca zapisany lokalnie.");
   renderBuyersPanel();
 }
 

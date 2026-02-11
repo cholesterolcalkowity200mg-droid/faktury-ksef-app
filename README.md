@@ -21,7 +21,10 @@ Repozytorium:
     - po fragmencie nazwy przez API wyszukiwarki KRS.
 - `nabywcy`:
   - zapis i szybki wybór,
-  - wyszukiwanie po fragmencie `nazwa / NIP / REGON / adres`.
+  - wyszukiwanie po fragmencie `nazwa / NIP / REGON / adres`,
+  - wyszukiwanie online i autouzupełnianie danych:
+    - po `NIP` przez API MF (biała lista VAT),
+    - po fragmencie nazwy przez API wyszukiwarki KRS.
 - wystawianie faktur sprzedaży:
   - `ZW` i stawki VAT (`23`, `8`, `5`, `0`),
   - wielopozycyjna faktura (dowolna liczba pozycji),

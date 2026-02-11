@@ -112,9 +112,13 @@
 
         <label class="search-label">
           Nabywca (nazwa / NIP / REGON / adres)
-          <input id="buyerSearch" name="buyerSearch" type="text" placeholder="Wyszukaj nabywcę" autocomplete="off" />
+          <div class="search-action-row">
+            <input id="buyerSearch" name="buyerSearch" type="text" placeholder="Wyszukaj nabywcę" autocomplete="off" />
+            <button id="buyerOnlineLookupBtn" type="button" class="btn btn-small">Szukaj online</button>
+          </div>
           <div id="buyerSuggestions" class="suggestions" hidden></div>
         </label>
+        <p id="buyerLookupStatus" class="lookup-status" aria-live="polite"></p>
 
         <div class="grid two">
           <label>
@@ -436,7 +440,10 @@
       <section class="side-section">
         <div class="panel-title-row">
           <h3>Zapisani nabywcy</h3>
-          <button id="addBuyerFromFormBtn" type="button" class="btn btn-small">Dodaj z formularza</button>
+          <div class="compact-actions">
+            <button id="buyerFormOnlineLookupBtn" type="button" class="btn btn-small">Pobierz z internetu</button>
+            <button id="addBuyerFromFormBtn" type="button" class="btn btn-small">Dodaj z formularza</button>
+          </div>
         </div>
 
         <label>
