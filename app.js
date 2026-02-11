@@ -31,6 +31,18 @@ const MONTHS_PL = [
 const statusOrder = ["DO_WYSYLKI", "WYSLANA", "UPO"];
 const paymentStatusOrder = ["NIEOPLACONA", "CZESCIOWO", "OPLACONA"];
 const queueStatusOrder = ["OCZEKUJE", "PRZETWARZANIE", "WYSLANA", "UPO", "BLAD"];
+const SELLER_LOOKUP = {
+  mfApiBase: "https://wl-api.mf.gov.pl/api",
+  krsSearchBase: "https://wyszukiwarka-krs-api.ms.gov.pl/api",
+  krsOpenApiBase: "https://api-krs.ms.gov.pl/api/krs",
+  krsXApiKey: "TopSecretApiKey",
+};
+const KRS_TOKEN_POSITIONS = {
+  krs: [193, 8, 327, 501, 112, 74, 409, 226, 16, 306],
+  timestamp: [492, 141, 364, 78, 259, 12, 430, 384, 97, 503, 67, 35, 471, 218],
+  checksum: [24, 46, 174, 345],
+  shiftMarker: 11,
+};
 
 const defaultSettings = {
   invoicePrefix: "FV",
@@ -98,6 +110,7 @@ const dom = {
   issueDateInput: document.getElementById("issueDate"),
   serviceEndDateInput: document.getElementById("serviceEndDate"),
   dueDateInput: document.getElementById("dueDate"),
+  dueByAgreementInput: document.getElementById("dueByAgreement"),
   invoiceNumberInput: document.getElementById("invoiceNumber"),
   ksefStatusInput: document.getElementById("ksefStatus"),
   paymentMethodInput: document.getElementById("paymentMethod"),
@@ -105,6 +118,8 @@ const dom = {
   currencyInput: document.getElementById("currency"),
 
   sellerSearchInput: document.getElementById("sellerSearch"),
+  sellerOnlineLookupBtn: document.getElementById("sellerOnlineLookupBtn"),
+  sellerLookupStatus: document.getElementById("sellerLookupStatus"),
   sellerSuggestions: document.getElementById("sellerSuggestions"),
   activeSellerInfo: document.getElementById("activeSellerInfo"),
 
@@ -206,6 +221,7 @@ const dom = {
   exportKsefXmlBtn: document.getElementById("exportKsefXmlBtn"),
   queueToKsefBtn: document.getElementById("queueToKsefBtn"),
   saveSellerBtn: document.getElementById("saveSellerBtn"),
+  sellerFormOnlineLookupBtn: document.getElementById("sellerFormOnlineLookupBtn"),
   saveBuyerFromFormBtn: document.getElementById("saveBuyerFromFormBtn"),
   addBuyerFromFormBtn: document.getElementById("addBuyerFromFormBtn"),
   exportMonthCsvBtn: document.getElementById("exportMonthCsvBtn"),
@@ -225,6 +241,7 @@ let activeSellerId = "";
 let itemPresets = [];
 let previewInvoiceId = "";
 let draftSaveTimer = null;
+let sellerLookupInProgress = false;
 
 const costPdfDb = openCostPdfDb();
 
@@ -293,6 +310,10 @@ function bindEvents() {
     setDefaultInvoiceNumber();
     scheduleDraftSave();
   });
+  dom.dueByAgreementInput.addEventListener("change", () => {
+    syncDueDateMode();
+    scheduleDraftSave();
+  });
 
   dom.addItemRowBtn.addEventListener("click", () => {
     addItemRow({ name: "", quantity: 1, unit: "szt.", unitNet: 0, vatType: "ZW" });
@@ -301,6 +322,7 @@ function bindEvents() {
   });
 
   dom.sellerSearchInput.addEventListener("input", onSellerSearch);
+  dom.sellerOnlineLookupBtn.addEventListener("click", onSellerOnlineLookupFromMain);
   dom.sellersPanelSearch.addEventListener("input", renderSellersPanel);
 
   dom.buyerSearchInput.addEventListener("input", onBuyerSearch);
@@ -315,6 +337,7 @@ function bindEvents() {
   dom.queueToKsefBtn.addEventListener("click", queueCurrentInvoiceFromForm);
 
   dom.saveSellerBtn.addEventListener("click", onSaveSeller);
+  dom.sellerFormOnlineLookupBtn.addEventListener("click", onSellerOnlineLookupFromForm);
   dom.saveBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
   dom.addBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
 
@@ -426,6 +449,7 @@ function normalizeInvoiceRecord(invoice) {
     issueDate: invoice.issueDate || toDateInput(new Date()),
     serviceEndDate: invoice.serviceEndDate || "",
     dueDate: invoice.dueDate || "",
+    dueByAgreement: invoice.dueByAgreement === true || (!invoice.dueDate && invoice.dueByAgreement !== false),
     ksefStatus: statusOrder.includes(invoice.ksefStatus) ? invoice.ksefStatus : "DO_WYSYLKI",
     paymentMethod: invoice.paymentMethod || "PRZELEW",
     paymentStatus: paymentStatusOrder.includes(invoice.paymentStatus) ? invoice.paymentStatus : "NIEOPLACONA",
@@ -485,7 +509,9 @@ function setInitialInvoiceDates() {
   const today = new Date();
   dom.issueDateInput.value = toDateInput(today);
   setServiceEndFromIssueDate(dom.issueDateInput.value);
+  dom.dueByAgreementInput.checked = true;
   setDueDateFromIssueDate(dom.issueDateInput.value);
+  syncDueDateMode();
   dom.ksefStatusInput.value = "DO_WYSYLKI";
   dom.paymentStatusInput.value = "NIEOPLACONA";
 }
@@ -512,9 +538,37 @@ function setServiceEndFromIssueDate(issueDateStr) {
 
 function setDueDateFromIssueDate(issueDateStr) {
   if (!issueDateStr) return;
+  if (isDueByAgreement()) return;
   const issueDate = new Date(issueDateStr);
   issueDate.setDate(issueDate.getDate() + clamp(toNumber(settings.dueDays), 1, 90));
   dom.dueDateInput.value = toDateInput(issueDate);
+}
+
+function isDueByAgreement() {
+  return Boolean(dom.dueByAgreementInput && dom.dueByAgreementInput.checked);
+}
+
+function syncDueDateMode() {
+  const byAgreement = isDueByAgreement();
+  dom.dueDateInput.disabled = byAgreement;
+  dom.dueDateInput.required = !byAgreement;
+
+  if (byAgreement) {
+    if (dom.dueDateInput.value) {
+      dom.dueDateInput.dataset.lastDateValue = dom.dueDateInput.value;
+    }
+    dom.dueDateInput.value = "";
+    return;
+  }
+
+  if (!dom.dueDateInput.value) {
+    const remembered = dom.dueDateInput.dataset.lastDateValue || "";
+    if (remembered) {
+      dom.dueDateInput.value = remembered;
+    } else {
+      setDueDateFromIssueDate(dom.issueDateInput.value);
+    }
+  }
 }
 
 function applySettingsToFormDefaults() {
@@ -531,6 +585,7 @@ function resetFormForNewInvoice() {
   setDefaultInvoiceNumber();
   calculateTotals();
   renderActiveSellerInfo();
+  setSellerLookupStatus("");
   clearDraft();
 }
 
@@ -600,7 +655,10 @@ function fillFormFromInvoice(invoice, options = {}) {
     } else {
       dom.issueDateInput.value = invoice.issueDate || dom.issueDateInput.value;
       dom.serviceEndDateInput.value = invoice.serviceEndDate || dom.serviceEndDateInput.value;
-      dom.dueDateInput.value = invoice.dueDate || dom.dueDateInput.value;
+      const dueByAgreement = invoice.dueByAgreement === true || !invoice.dueDate;
+      dom.dueByAgreementInput.checked = dueByAgreement;
+      dom.dueDateInput.value = dueByAgreement ? "" : (invoice.dueDate || dom.dueDateInput.value);
+      syncDueDateMode();
     }
 
     if (keepNumber) {
@@ -746,13 +804,20 @@ function onSaveInvoice(event) {
   }
 
   const totals = calculateTotalsForItems(items);
+  const dueByAgreement = isDueByAgreement();
+  const dueDateValue = dueByAgreement ? "" : dom.dueDateInput.value;
+  if (!dueByAgreement && !dueDateValue) {
+    alert("Uzupełnij termin płatności albo zaznacz opcję 'zgodnie z umową'.");
+    return;
+  }
 
   const invoice = {
     id: createId(),
     invoiceNumber: dom.invoiceNumberInput.value.trim(),
     issueDate: dom.issueDateInput.value,
     serviceEndDate: dom.serviceEndDateInput.value,
-    dueDate: dom.dueDateInput.value,
+    dueDate: dueDateValue,
+    dueByAgreement,
     ksefStatus: dom.ksefStatusInput.value,
     paymentMethod: dom.paymentMethodInput.value,
     paymentStatus: dom.paymentStatusInput.value,
@@ -870,17 +935,22 @@ function onSellerSearch() {
   const query = dom.sellerSearchInput.value.trim().toLowerCase();
   if (!query) {
     dom.sellerSuggestions.hidden = true;
+    setSellerLookupStatus("");
     return;
   }
 
-  const matches = sellers.filter((seller) => searchSeller(seller, query)).slice(0, 10);
-  if (matches.length === 0) {
-    dom.sellerSuggestions.hidden = true;
-    return;
-  }
+  setSellerLookupStatus("");
+  const matches = findLocalSellerMatches(query);
+  renderSellerSuggestions(matches, []);
+}
 
+function findLocalSellerMatches(query) {
+  return sellers.filter((seller) => searchSeller(seller, query)).slice(0, 10);
+}
+
+function renderSellerSuggestions(localMatches, onlineCandidates) {
   dom.sellerSuggestions.innerHTML = "";
-  matches.forEach((seller) => {
+  localMatches.forEach((seller) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "suggestion-item";
@@ -894,7 +964,354 @@ function onSellerSearch() {
     dom.sellerSuggestions.appendChild(btn);
   });
 
+  (onlineCandidates || []).forEach((candidate) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "suggestion-item";
+    btn.textContent = `[online] ${candidate.name || "(brak nazwy)"} | ${candidate.nip ? `NIP: ${candidate.nip}` : `KRS: ${candidate.krs || "-"}`} | ${candidate.address || candidate.city || "-"}`;
+    btn.addEventListener("click", async () => {
+      dom.sellerSuggestions.hidden = true;
+      try {
+        await applyOnlineSellerCandidate(candidate);
+      } catch (error) {
+        setSellerLookupStatus(`Nie udało się pobrać danych: ${error && error.message ? error.message : "nieznany błąd"}`);
+      }
+    });
+    dom.sellerSuggestions.appendChild(btn);
+  });
+
+  if (localMatches.length === 0 && (!onlineCandidates || onlineCandidates.length === 0)) {
+    dom.sellerSuggestions.hidden = true;
+    return;
+  }
+
   dom.sellerSuggestions.hidden = false;
+}
+
+async function onSellerOnlineLookupFromMain() {
+  const query = dom.sellerSearchInput.value.trim();
+  await runSellerOnlineLookup(query);
+}
+
+async function onSellerOnlineLookupFromForm() {
+  const query = dom.sellerNip.value.trim() || dom.sellerName.value.trim() || dom.sellerAddress.value.trim();
+  if (query) {
+    dom.sellerSearchInput.value = query;
+  }
+  await runSellerOnlineLookup(query);
+}
+
+async function runSellerOnlineLookup(rawQuery) {
+  const query = String(rawQuery || "").trim();
+  if (!query) {
+    alert("Podaj NIP, REGON albo fragment nazwy sprzedawcy.");
+    return;
+  }
+
+  if (sellerLookupInProgress) return;
+  sellerLookupInProgress = true;
+  dom.sellerOnlineLookupBtn.disabled = true;
+  dom.sellerFormOnlineLookupBtn.disabled = true;
+  setSellerLookupStatus("Szukanie danych sprzedawcy w rejestrach online...");
+
+  try {
+    const onlineCandidates = await findSellerOnlineCandidates(query);
+    const localMatches = findLocalSellerMatches(query.toLowerCase());
+
+    if (onlineCandidates.length === 0) {
+      setSellerLookupStatus("Brak wyników online. Sprawdź zapytanie lub spróbuj innej frazy.");
+      renderSellerSuggestions(localMatches, []);
+      return;
+    }
+
+    if (onlineCandidates.length === 1) {
+      await applyOnlineSellerCandidate(onlineCandidates[0]);
+      return;
+    }
+
+    renderSellerSuggestions(localMatches, onlineCandidates);
+    setSellerLookupStatus(`Znaleziono ${onlineCandidates.length} wyników online. Wybierz właściwy podmiot z listy.`);
+  } catch (error) {
+    setSellerLookupStatus(`Błąd wyszukiwania online: ${error && error.message ? error.message : "nieznany błąd"}`);
+  } finally {
+    sellerLookupInProgress = false;
+    dom.sellerOnlineLookupBtn.disabled = false;
+    dom.sellerFormOnlineLookupBtn.disabled = false;
+  }
+}
+
+function setSellerLookupStatus(message) {
+  dom.sellerLookupStatus.textContent = message || "";
+}
+
+async function findSellerOnlineCandidates(query) {
+  const digits = extractDigits(query);
+  if (digits.length === 10) {
+    const candidate = await lookupSellerByNipFromMf(digits);
+    if (candidate) return [candidate];
+    return await searchKrsCandidates({ nip: digits, originalQuery: query });
+  }
+
+  if (digits.length === 9 || digits.length === 14) {
+    const candidate = await lookupSellerByRegonFromMf(digits);
+    if (candidate) return [candidate];
+    return await searchKrsCandidates({ regon: digits, originalQuery: query });
+  }
+
+  if (query.length < 3) {
+    throw new Error("wpisz minimum 3 znaki nazwy lub pełny NIP/REGON");
+  }
+
+  return await searchKrsCandidates({ name: query, originalQuery: query });
+}
+
+async function lookupSellerByNipFromMf(nip) {
+  const dateStr = toDateInput(new Date());
+  const response = await fetch(`${SELLER_LOOKUP.mfApiBase}/search/nip/${encodeURIComponent(nip)}?date=${dateStr}`, { mode: "cors" });
+  if (!response.ok) throw new Error(`API MF HTTP ${response.status}`);
+  const payload = await response.json();
+  const subject = payload && payload.result && payload.result.subject;
+  if (!subject || !subject.name) return null;
+
+  return {
+    source: "MF",
+    name: subject.name || "",
+    nip: subject.nip || nip,
+    regon: subject.regon || "",
+    address: subject.workingAddress || subject.residenceAddress || "",
+    city: "",
+  };
+}
+
+async function lookupSellerByRegonFromMf(regon) {
+  const dateStr = toDateInput(new Date());
+  const response = await fetch(`${SELLER_LOOKUP.mfApiBase}/search/regon/${encodeURIComponent(regon)}?date=${dateStr}`, { mode: "cors" });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  const subject = payload && payload.result && payload.result.subject;
+  if (!subject || !subject.name) return null;
+
+  return {
+    source: "MF",
+    name: subject.name || "",
+    nip: subject.nip || "",
+    regon: subject.regon || regon,
+    address: subject.workingAddress || subject.residenceAddress || "",
+    city: "",
+  };
+}
+
+async function searchKrsCandidates(params) {
+  const nameQuery = params.name ? sanitizeKrsNameQuery(params.name) : null;
+  if (params.name && nameQuery.length < 3) {
+    throw new Error("dla wyszukiwania po nazwie podaj minimum 3 znaki");
+  }
+
+  const payload = {
+    rejestr: ["P", "S"],
+    podmiot: {
+      krs: null,
+      nip: params.nip || null,
+      regon: params.regon || null,
+      nazwa: nameQuery || null,
+      wojewodztwo: null,
+      powiat: null,
+      gmina: null,
+      miejscowosc: null,
+      dokladnaNazwa: false,
+    },
+    status: {
+      czyOpp: null,
+      czyWpisDotyczacyPostepowaniaUpadlosciowego: null,
+      dataPrzyznaniaStatutuOppOd: null,
+      dataPrzyznaniaStatutuOppDo: null,
+    },
+    paginacja: {
+      liczbaElementowNaStronie: 10,
+      maksymalnaLiczbaWynikow: 100,
+      numerStrony: 1,
+    },
+  };
+
+  const tokenTimestamp = toUtcTimestamp(new Date());
+  const krsForToken = "0000000000";
+  const apiKeyToken = createKrsApiToken(krsForToken, tokenTimestamp);
+  const response = await fetch(`${SELLER_LOOKUP.krsSearchBase}/wyszukiwarka/krs`, {
+    method: "POST",
+    mode: "cors",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": SELLER_LOOKUP.krsXApiKey,
+      apiKey: apiKeyToken,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`API KRS HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+  const list = Array.isArray(data && data.listaPodmiotow) ? data.listaPodmiotow : [];
+  return list.slice(0, 10).map((row) => ({
+    source: "KRS",
+    krs: String(row.numer || "").padStart(10, "0"),
+    typRejestru: row.typRejestru || "P",
+    name: row.nazwa || "",
+    city: row.miejscowosc || "",
+    nip: "",
+    regon: "",
+    address: row.miejscowosc || "",
+  }));
+}
+
+async function applyOnlineSellerCandidate(candidate) {
+  const full = candidate && candidate.source === "KRS"
+    ? await hydrateKrsSellerCandidate(candidate)
+    : candidate;
+  if (!full) {
+    setSellerLookupStatus("Nie udało się pobrać pełnych danych podmiotu.");
+    return;
+  }
+
+  const existing = findExistingSeller(full);
+  if (existing) {
+    fillSellerForm(existing);
+    setActiveSeller(existing.id);
+    dom.sellerSearchInput.value = existing.name || "";
+    setSellerLookupStatus("Znaleziono i ustawiono istniejącego sprzedawcę z bazy lokalnej.");
+    return;
+  }
+
+  fillSellerForm({
+    id: "",
+    name: full.name || "",
+    nip: full.nip || "",
+    regon: full.regon || "",
+    address: full.address || "",
+    bank: "",
+    email: "",
+  });
+  dom.sellerSearchInput.value = full.name || "";
+  setSellerLookupStatus("Dane pobrane online. Kliknij „Zapisz sprzedawcę”, aby dodać go do listy.");
+}
+
+function findExistingSeller(candidate) {
+  const normalizedNip = normalizeDigits(candidate.nip);
+  const normalizedRegon = normalizeDigits(candidate.regon);
+  return sellers.find((seller) => {
+    const sellerNip = normalizeDigits(seller.nip);
+    const sellerRegon = normalizeDigits(seller.regon);
+    if (normalizedNip && sellerNip && normalizedNip === sellerNip) return true;
+    if (normalizedRegon && sellerRegon && normalizedRegon === sellerRegon) return true;
+    return normalizeText(seller.name) === normalizeText(candidate.name) && normalizeText(seller.address) === normalizeText(candidate.address);
+  }) || null;
+}
+
+async function hydrateKrsSellerCandidate(candidate) {
+  if (!candidate.krs) return candidate;
+  const rejestr = candidate.typRejestru === "S" ? "S" : "P";
+  const response = await fetch(`${SELLER_LOOKUP.krsOpenApiBase}/OdpisAktualny/${encodeURIComponent(candidate.krs)}?rejestr=${rejestr}&format=json`, {
+    mode: "cors",
+  });
+  if (!response.ok) return candidate;
+
+  const payload = await response.json();
+  const data = payload && payload.odpis && payload.odpis.dane && payload.odpis.dane.dzial1;
+  const podmiot = data && data.danePodmiotu ? data.danePodmiotu : {};
+  const ident = podmiot.identyfikatory || {};
+  const addressData = data && data.siedzibaIAdres && data.siedzibaIAdres.adres ? data.siedzibaIAdres.adres : {};
+  const formattedAddress = formatKrsAddress(addressData);
+
+  return {
+    ...candidate,
+    name: podmiot.nazwa || candidate.name || "",
+    nip: ident.nip || candidate.nip || "",
+    regon: ident.regon || candidate.regon || "",
+    address: formattedAddress || candidate.address || candidate.city || "",
+  };
+}
+
+function formatKrsAddress(addressData) {
+  if (!addressData || typeof addressData !== "object") return "";
+  const streetName = [addressData.ulica, addressData.nrDomu, addressData.nrLokalu].filter(Boolean).join(" ");
+  const cityLine = [addressData.kodPocztowy, addressData.miejscowosc].filter(Boolean).join(" ");
+  const country = addressData.kraj || "";
+  return [streetName, cityLine, country].filter(Boolean).join(", ");
+}
+
+function extractDigits(value) {
+  return String(value || "").replace(/\D/g, "");
+}
+
+function sanitizeKrsNameQuery(value) {
+  return String(value || "")
+    .replace(/[^a-zA-Z0-9ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeDigits(value) {
+  return extractDigits(value);
+}
+
+function normalizeText(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function toUtcTimestamp(date) {
+  const d = new Date(date);
+  const yyyy = String(d.getUTCFullYear()).padStart(4, "0");
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mi = String(d.getUTCMinutes()).padStart(2, "0");
+  const ss = String(d.getUTCSeconds()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}`;
+}
+
+function createKrsApiToken(krs, timestamp) {
+  const normalizedKrs = String(krs || "0").padStart(10, "0").slice(-10);
+  const ts = String(timestamp || "").replace(/[-:T]/g, "");
+  if (ts.length !== 14) throw new Error("Nieprawidłowy znacznik czasu API KRS.");
+
+  const buffer = Array.from({ length: 512 }, () => String(Math.floor(Math.random() * 10)));
+  for (let i = 508; i < 512; i += 1) buffer[i] = "0";
+
+  KRS_TOKEN_POSITIONS.krs.forEach((pos, idx) => {
+    buffer[pos] = normalizedKrs[idx];
+  });
+  KRS_TOKEN_POSITIONS.timestamp.forEach((pos, idx) => {
+    buffer[pos] = ts[idx];
+  });
+
+  const shift = Math.floor(Math.random() * 9) + 1;
+  buffer[KRS_TOKEN_POSITIONS.shiftMarker] = String(shift);
+
+  KRS_TOKEN_POSITIONS.checksum.forEach((pos) => {
+    for (let i = buffer.length - 1; i > pos; i -= 1) {
+      buffer[i] = buffer[i - 1];
+    }
+    buffer[pos] = "0";
+  });
+
+  const checksum = String(buffer.reduce((sum, digit) => sum + toNumber(digit), 0)).padStart(4, "0");
+  KRS_TOKEN_POSITIONS.checksum.forEach((pos, idx) => {
+    buffer[pos] = checksum[idx];
+  });
+
+  rotateArrayRight(buffer, shift);
+  return buffer.join("");
+}
+
+function rotateArrayRight(values, shift) {
+  const len = values.length;
+  const offset = shift % len;
+  if (offset === 0) return;
+  const copy = values.slice();
+  for (let i = 0; i < len; i += 1) {
+    values[(i + offset) % len] = copy[i];
+  }
 }
 
 function setActiveSeller(sellerId) {
@@ -950,6 +1367,7 @@ function onSaveSeller() {
   setActiveSeller(seller.id);
   saveSellers();
   clearSellerForm();
+  setSellerLookupStatus("");
   renderAll();
 }
 
@@ -1515,7 +1933,7 @@ function renderInvoicePreviewHtml(invoice) {
           <h3>FAKTURA ${escapeHtml(invoice.invoiceNumber || "")}</h3>
           <p><strong>Data wystawienia:</strong> ${escapeHtml(invoice.issueDate || "")}</p>
           <p><strong>Data zakończenia usługi:</strong> ${escapeHtml(invoice.serviceEndDate || "")}</p>
-          <p><strong>Termin płatności:</strong> ${escapeHtml(invoice.dueDate || "")}</p>
+          <p><strong>Termin płatności:</strong> ${escapeHtml(paymentTermLabel(invoice))}</p>
           <p><strong>Status KSeF:</strong> ${escapeHtml(invoiceStatusLabel(invoice.ksefStatus))}</p>
           <p><strong>Status płatności:</strong> ${escapeHtml(paymentStatusLabel(invoice.paymentStatus))}</p>
           <p><strong>Metoda płatności:</strong> ${escapeHtml(paymentMethodLabel(invoice.paymentMethod))}</p>
@@ -1576,13 +1994,15 @@ function buildInvoiceDraftFromForm() {
   const seller = getActiveSeller();
   const items = collectItemRows();
   const totals = calculateTotalsForItems(items);
+  const dueByAgreement = isDueByAgreement();
 
   return {
     id: createId(),
     invoiceNumber: dom.invoiceNumberInput.value.trim(),
     issueDate: dom.issueDateInput.value,
     serviceEndDate: dom.serviceEndDateInput.value,
-    dueDate: dom.dueDateInput.value,
+    dueDate: dueByAgreement ? "" : dom.dueDateInput.value,
+    dueByAgreement,
     ksefStatus: dom.ksefStatusInput.value,
     paymentMethod: dom.paymentMethodInput.value,
     paymentStatus: dom.paymentStatusInput.value,
@@ -1648,7 +2068,7 @@ function generateKsefXmlDraft(invoice) {
     <NumerFaktury>${escapeXml(invoice.invoiceNumber || "")}</NumerFaktury>
     <DataWystawienia>${escapeXml(invoice.issueDate || "")}</DataWystawienia>
     <DataZakonczeniaUslugi>${escapeXml(invoice.serviceEndDate || "")}</DataZakonczeniaUslugi>
-    <TerminPlatnosci>${escapeXml(invoice.dueDate || "")}</TerminPlatnosci>
+    <TerminPlatnosci>${escapeXml(paymentTermLabel(invoice))}</TerminPlatnosci>
     <Waluta>${escapeXml(invoice.currency || "PLN")}</Waluta>
     <MetodaPlatnosci>${escapeXml(invoice.paymentMethod || "PRZELEW")}</MetodaPlatnosci>
   </Naglowek>
@@ -2015,7 +2435,7 @@ function exportIssuedCsv() {
       invoice.invoiceNumber,
       invoice.issueDate,
       invoice.serviceEndDate,
-      invoice.dueDate,
+      paymentTermLabel(invoice),
       invoice.buyer && invoice.buyer.name || "",
       invoice.buyer && invoice.buyer.nip || "",
       toFixed2(toNumber(invoice.totals && invoice.totals.gross)),
@@ -2135,6 +2555,7 @@ function saveDraft() {
     issueDate: dom.issueDateInput.value,
     serviceEndDate: dom.serviceEndDateInput.value,
     dueDate: dom.dueDateInput.value,
+    dueByAgreement: isDueByAgreement(),
     invoiceNumber: dom.invoiceNumberInput.value,
     ksefStatus: dom.ksefStatusInput.value,
     paymentMethod: dom.paymentMethodInput.value,
@@ -2177,7 +2598,9 @@ function restoreDraftIfAvailable() {
 
     dom.issueDateInput.value = draft.issueDate || dom.issueDateInput.value;
     dom.serviceEndDateInput.value = draft.serviceEndDate || dom.serviceEndDateInput.value;
-    dom.dueDateInput.value = draft.dueDate || dom.dueDateInput.value;
+    dom.dueByAgreementInput.checked = draft.dueByAgreement !== false;
+    dom.dueDateInput.value = draft.dueByAgreement === false ? (draft.dueDate || dom.dueDateInput.value) : "";
+    syncDueDateMode();
     dom.invoiceNumberInput.value = draft.invoiceNumber || dom.invoiceNumberInput.value;
     dom.ksefStatusInput.value = draft.ksefStatus || dom.ksefStatusInput.value;
     dom.paymentMethodInput.value = draft.paymentMethod || dom.paymentMethodInput.value;
@@ -2220,6 +2643,14 @@ function paymentMethodLabel(method) {
   if (method === "KARTA") return "Karta";
   if (method === "BLIK") return "BLIK";
   return "Przelew";
+}
+
+function paymentTermLabel(invoice) {
+  if (!invoice) return "";
+  if (invoice.dueByAgreement === true || !invoice.dueDate) {
+    return "zgodnie z umową";
+  }
+  return invoice.dueDate;
 }
 
 function paymentStatusLabel(status) {

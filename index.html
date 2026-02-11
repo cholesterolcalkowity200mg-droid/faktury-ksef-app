@@ -39,9 +39,13 @@
       <form id="invoiceForm" class="stack-form">
         <label class="search-label">
           Sprzedawca (nazwa / NIP / adres)
-          <input id="sellerSearch" type="text" placeholder="Wyszukaj sprzedawcę" autocomplete="off" />
+          <div class="search-action-row">
+            <input id="sellerSearch" type="text" placeholder="Wyszukaj sprzedawcę" autocomplete="off" />
+            <button id="sellerOnlineLookupBtn" type="button" class="btn btn-small">Szukaj online</button>
+          </div>
           <div id="sellerSuggestions" class="suggestions" hidden></div>
         </label>
+        <p id="sellerLookupStatus" class="lookup-status" aria-live="polite"></p>
         <div id="activeSellerInfo" class="active-person"></div>
 
         <div class="grid two">
@@ -62,7 +66,11 @@
           </label>
           <label>
             Termin płatności
-            <input id="dueDate" name="dueDate" type="date" required />
+            <input id="dueDate" name="dueDate" type="date" />
+            <span class="inline-check">
+              <input id="dueByAgreement" name="dueByAgreement" type="checkbox" checked />
+              <label for="dueByAgreement">Zgodnie z umową (domyślnie)</label>
+            </span>
           </label>
           <label>
             Status KSeF
@@ -379,7 +387,10 @@
       <section class="side-section">
         <div class="panel-title-row">
           <h3>Sprzedawcy</h3>
-          <button id="saveSellerBtn" type="button" class="btn btn-small">Zapisz sprzedawcę</button>
+          <div class="actions compact-actions">
+            <button id="sellerFormOnlineLookupBtn" type="button" class="btn btn-small">Pobierz z internetu</button>
+            <button id="saveSellerBtn" type="button" class="btn btn-small">Zapisz sprzedawcę</button>
+          </div>
         </div>
 
         <label>

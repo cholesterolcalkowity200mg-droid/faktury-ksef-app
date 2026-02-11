@@ -15,7 +15,10 @@ Repozytorium:
 - wielu `sprzedawców`:
   - zapis wielu profili,
   - szybki wybór aktywnego,
-  - wyszukiwanie po `nazwa / NIP / REGON / adres`.
+  - wyszukiwanie po `nazwa / NIP / REGON / adres`,
+  - wyszukiwanie online i autouzupełnianie danych:
+    - po `NIP` przez API MF (biała lista VAT),
+    - po fragmencie nazwy przez API wyszukiwarki KRS.
 - `nabywcy`:
   - zapis i szybki wybór,
   - wyszukiwanie po fragmencie `nazwa / NIP / REGON / adres`.
@@ -25,6 +28,7 @@ Repozytorium:
   - status KSeF (`Do wysyłki`, `Wysłana`, `UPO`),
   - status płatności (`Nieopłacona`, `Częściowo`, `Opłacona`),
   - metody płatności,
+  - domyślny termin płatności: `zgodnie z umową`,
   - tagi i notatka wewnętrzna,
   - domyślna data zakończenia usługi = ostatni dzień poprzedniego miesiąca,
   - szybkie akcje: `Nowa`, `Kopiuj ostatnią`, `Uzupełnij z ostatniej dla nabywcy`.

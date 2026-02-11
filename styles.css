@@ -154,7 +154,7 @@ label {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -246,6 +246,10 @@ button:focus {
   margin: 8px 0;
 }
 
+.panel-title-row .compact-actions {
+  margin: 0;
+}
+
 .invoice-items-box {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -310,12 +314,51 @@ button:focus {
   position: relative;
 }
 
+.search-action-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.search-action-row .btn {
+  white-space: nowrap;
+}
+
+.lookup-status {
+  margin: -2px 0 2px;
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inline-check {
+  margin-top: 2px;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.inline-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.inline-check label {
+  display: inline;
+  color: var(--text);
+  font-size: 12px;
+}
+
 .active-person {
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(0, 113, 227, 0.2);
+  background: rgba(242, 248, 255, 0.88);
   border-radius: var(--radius-md);
   padding: 9px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -368,13 +411,13 @@ button:focus {
 .summary-card p {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .summary-card strong {
   display: block;
   margin-top: 4px;
-  font-size: 18px;
+  font-size: 19px;
 }
 
 .segmented {
@@ -556,7 +599,7 @@ button:focus {
 .buyer-row p {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .buyer-row-actions {
@@ -730,7 +773,8 @@ button:focus {
   .totals,
   .list-toolbar,
   .list-toolbar-wide,
-  .invoice-row {
+  .invoice-row,
+  .search-action-row {
     grid-template-columns: 1fr;
   }
 
