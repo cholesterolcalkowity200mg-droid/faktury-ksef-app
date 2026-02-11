@@ -1,11 +1,14 @@
-const CACHE_NAME = "faktury-ksef-cache-v1";
+const CACHE_NAME = "faktury-ksef-cache-v2";
+const BASE_PATH = self.location.pathname.replace(/\/sw\.js$/, "");
+const withBase = (path) => `${BASE_PATH}${path}`;
+
 const STATIC_FILES = [
-  "/",
-  "/index.html",
-  "/styles.css",
-  "/app.js",
-  "/manifest.json",
-  "/icons/app-icon.svg"
+  withBase("/"),
+  withBase("/index.html"),
+  withBase("/styles.css"),
+  withBase("/app.js"),
+  withBase("/manifest.json"),
+  withBase("/icons/app-icon.svg"),
 ];
 
 self.addEventListener("install", (event) => {
@@ -30,7 +33,7 @@ self.addEventListener("fetch", (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           return response;
         })
-        .catch(() => caches.match("/index.html"));
+        .catch(() => caches.match(withBase("/index.html")));
     })
   );
 });

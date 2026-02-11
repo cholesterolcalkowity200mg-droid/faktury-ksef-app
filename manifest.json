@@ -1,15 +1,17 @@
 {
   "name": "Faktury KSeF",
   "short_name": "Faktury",
-  "description": "Szybkie wystawianie faktur sprzedażowych i porządkowanie kosztów.",
-  "start_url": "/",
+  "description": "Szybkie wystawianie faktur sprzedażowych, koszty i kolejka KSeF.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#eef2f8",
-  "theme_color": "#eef2f8",
+  "background_color": "#e8edf7",
+  "theme_color": "#e8edf7",
   "lang": "pl",
   "icons": [
     {
-      "src": "/icons/app-icon.svg",
+      "src": "icons/app-icon.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any"

@@ -6,7 +6,7 @@
   <title>Faktury KSeF - narzędzie robocze</title>
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="theme-color" content="#eef2f8" />
+  <meta name="theme-color" content="#e8edf7" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icons/app-icon.svg" />
   <link rel="apple-touch-icon" href="icons/app-icon.svg" />
@@ -20,9 +20,11 @@
     <div>
       <p class="eyebrow">Aplikacja fakturowa</p>
       <h1>Faktury gotowe do KSeF</h1>
+      <p class="header-subtitle">Szybkie wystawianie, porządek dokumentów i kolejka do wysyłki KSeF</p>
     </div>
     <div class="header-actions">
       <button id="copyLastInvoiceBtn" class="btn" type="button">Kopiuj ostatnią</button>
+      <button id="loadLastForBuyerBtn" class="btn" type="button">Uzupełnij z ostatniej dla nabywcy</button>
       <button id="newInvoiceBtn" class="btn btn-primary" type="button">Nowa faktura</button>
     </div>
   </header>
@@ -31,7 +33,7 @@
     <section class="panel glass form-panel">
       <div class="panel-title-row">
         <h2>Wystawianie faktury</h2>
-        <button id="loadLastForBuyerBtn" class="btn btn-small" type="button">Uzupełnij z ostatniej dla nabywcy</button>
+        <p class="muted-inline">Domyślna data zakończenia usługi: ostatni dzień poprzedniego miesiąca</p>
       </div>
 
       <form id="invoiceForm" class="stack-form">
@@ -72,6 +74,34 @@
           </label>
         </div>
 
+        <div class="grid three">
+          <label>
+            Metoda płatności
+            <select id="paymentMethod" name="paymentMethod">
+              <option value="PRZELEW">Przelew</option>
+              <option value="GOTOWKA">Gotówka</option>
+              <option value="KARTA">Karta</option>
+              <option value="BLIK">BLIK</option>
+            </select>
+          </label>
+          <label>
+            Status płatności
+            <select id="paymentStatus" name="paymentStatus">
+              <option value="NIEOPLACONA">Nieopłacona</option>
+              <option value="CZESCIOWO">Częściowo opłacona</option>
+              <option value="OPLACONA">Opłacona</option>
+            </select>
+          </label>
+          <label>
+            Waluta
+            <select id="currency" name="currency" required>
+              <option value="PLN">PLN</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </label>
+        </div>
+
         <label class="search-label">
           Nabywca (nazwa / NIP / REGON / adres)
           <input id="buyerSearch" name="buyerSearch" type="text" placeholder="Wyszukaj nabywcę" autocomplete="off" />
@@ -100,55 +130,44 @@
           </label>
         </div>
 
-        <div class="grid three">
+        <section class="invoice-items-box">
+          <div class="panel-title-row">
+            <h3>Pozycje faktury</h3>
+            <button id="addItemRowBtn" type="button" class="btn btn-small">Dodaj pozycję</button>
+          </div>
+          <div id="invoiceItemsRows" class="invoice-items-rows"></div>
+          <datalist id="itemPresets"></datalist>
+        </section>
+
+        <div class="grid two">
           <label>
-            Nazwa usługi / towaru
-            <input id="itemName" name="itemName" type="text" list="itemPresets" required />
-            <datalist id="itemPresets"></datalist>
+            Uwagi dla nabywcy
+            <input id="invoiceNote" name="invoiceNote" type="text" placeholder="np. Zgodnie z umową" />
           </label>
           <label>
-            Ilość
-            <input id="quantity" name="quantity" type="number" min="1" step="1" value="1" required />
-          </label>
-          <label>
-            Cena netto (PLN)
-            <input id="unitNet" name="unitNet" type="number" min="0" step="0.01" value="0.00" required />
+            Tagi (oddziel przecinkami)
+            <input id="invoiceTags" name="invoiceTags" type="text" placeholder="np. medycyna, abonament" />
           </label>
         </div>
 
-        <div class="grid three">
-          <label>
-            VAT
-            <select id="vatType" name="vatType" required>
-              <option value="ZW">Zwolniony z VAT</option>
-              <option value="23">23%</option>
-              <option value="8">8%</option>
-              <option value="5">5%</option>
-              <option value="0">0%</option>
-            </select>
-          </label>
-          <label>
-            Waluta
-            <select id="currency" name="currency" required>
-              <option value="PLN">PLN</option>
-            </select>
-          </label>
-          <label>
-            Uwagi
-            <input id="invoiceNote" name="invoiceNote" type="text" placeholder="np. Zgodnie z umową" />
-          </label>
-        </div>
+        <label>
+          Notatka wewnętrzna
+          <input id="invoiceInternalNote" name="invoiceInternalNote" type="text" placeholder="widoczne tylko w aplikacji" />
+        </label>
 
         <div class="totals" id="totalsBox">
           <p><span>Netto</span><strong id="sumNet">0,00 PLN</strong></p>
           <p><span>VAT</span><strong id="sumVat">0,00 PLN</strong></p>
           <p><span>Brutto</span><strong id="sumGross">0,00 PLN</strong></p>
         </div>
+        <div id="vatSummary" class="vat-summary"></div>
 
         <div class="actions">
           <button type="submit" class="btn btn-primary">Zapisz fakturę</button>
           <button type="button" class="btn" id="saveBuyerFromFormBtn">Zapisz nabywcę</button>
           <button type="button" class="btn" id="exportKsefBtn">Eksport KSeF (JSON)</button>
+          <button type="button" class="btn" id="exportKsefXmlBtn">Eksport XML KSeF</button>
+          <button type="button" class="btn" id="queueToKsefBtn">Dodaj do kolejki KSeF</button>
         </div>
       </form>
     </section>
@@ -157,12 +176,13 @@
       <div class="summary-row" id="summaryCards"></div>
 
       <div class="segmented" role="tablist" aria-label="Rejestry">
-        <button class="segmented-btn active" id="issuedTabBtn" type="button" data-tab="issued">Faktury sprzedaży</button>
+        <button class="segmented-btn active" id="issuedTabBtn" type="button" data-tab="issued">Sprzedaż</button>
         <button class="segmented-btn" id="costTabBtn" type="button" data-tab="cost">Koszty + PDF</button>
+        <button class="segmented-btn" id="ksefTabBtn" type="button" data-tab="ksef">Kolejka KSeF</button>
       </div>
 
       <section id="issuedView" class="tab-view active">
-        <div class="list-toolbar">
+        <div class="list-toolbar list-toolbar-wide">
           <label>
             Filtr miesiąca
             <input id="issuedMonthFilter" type="text" placeholder="np. styczeń 2026 lub 01.2026" />
@@ -171,6 +191,28 @@
             Szukaj
             <input id="issuedTextFilter" type="text" placeholder="numer, nabywca, NIP" />
           </label>
+          <label>
+            Status KSeF
+            <select id="issuedKsefFilter">
+              <option value="">Wszystkie</option>
+              <option value="DO_WYSYLKI">Do wysyłki</option>
+              <option value="WYSLANA">Wysłana</option>
+              <option value="UPO">UPO</option>
+            </select>
+          </label>
+          <label>
+            Status płatności
+            <select id="issuedPaymentFilter">
+              <option value="">Wszystkie</option>
+              <option value="NIEOPLACONA">Nieopłacona</option>
+              <option value="CZESCIOWO">Częściowo</option>
+              <option value="OPLACONA">Opłacona</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions compact-actions">
+          <button id="exportMonthCsvBtn" type="button" class="btn btn-small">Eksport CSV sprzedaży</button>
+          <button id="bulkQueueKsefBtn" type="button" class="btn btn-small">Dodaj "Do wysyłki" do kolejki</button>
         </div>
         <div id="invoiceGroups"></div>
       </section>
@@ -261,9 +303,79 @@
 
         <div id="costGroups" class="cost-groups"></div>
       </section>
+
+      <section id="ksefView" class="tab-view">
+        <section class="ksef-box">
+          <div class="panel-title-row">
+            <h3>Kolejka wysyłki KSeF</h3>
+            <button id="sendKsefQueueBtn" type="button" class="btn btn-primary">Wyślij kolejkę</button>
+          </div>
+          <p class="ksef-help" id="ksefConfigInfo"></p>
+          <div id="ksefQueueList"></div>
+        </section>
+      </section>
     </section>
 
     <aside class="panel glass side-panel">
+      <section class="side-section">
+        <div class="panel-title-row">
+          <h3>Ustawienia</h3>
+          <button id="saveSettingsBtn" type="button" class="btn btn-small">Zapisz ustawienia</button>
+        </div>
+
+        <form id="settingsForm" class="stack-form compact-form">
+          <div class="grid two">
+            <label>
+              Prefiks numeru
+              <input id="settingInvoicePrefix" type="text" placeholder="FV" />
+            </label>
+            <label>
+              Domyślny termin płatności (dni)
+              <input id="settingDueDays" type="number" min="1" max="90" />
+            </label>
+          </div>
+
+          <div class="grid two">
+            <label>
+              Domyślna waluta
+              <select id="settingDefaultCurrency">
+                <option value="PLN">PLN</option>
+                <option value="EUR">EUR</option>
+                <option value="USD">USD</option>
+              </select>
+            </label>
+            <label>
+              Domyślna metoda płatności
+              <select id="settingDefaultPaymentMethod">
+                <option value="PRZELEW">Przelew</option>
+                <option value="GOTOWKA">Gotówka</option>
+                <option value="KARTA">Karta</option>
+                <option value="BLIK">BLIK</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Środowisko KSeF
+            <select id="settingKsefEnv">
+              <option value="demo">Demo (symulacja)</option>
+              <option value="test">Test</option>
+              <option value="prod">Produkcyjne</option>
+            </select>
+          </label>
+
+          <label>
+            URL backendu integracyjnego KSeF
+            <input id="settingKsefBridgeUrl" type="text" placeholder="np. https://twoj-serwer.pl/api/ksef/send" />
+          </label>
+
+          <label>
+            Identyfikator tokenu / certyfikatu (opis)
+            <input id="settingKsefCredentialHint" type="text" placeholder="np. certyfikat kwalifikowany #1" />
+          </label>
+        </form>
+      </section>
+
       <section class="side-section">
         <div class="panel-title-row">
           <h3>Sprzedawcy</h3>
@@ -322,6 +434,21 @@
         </label>
         <div id="buyersList" class="buyers-list"></div>
       </section>
+
+      <section class="side-section">
+        <div class="panel-title-row">
+          <h3>Backup i import</h3>
+          <button id="exportBackupBtn" type="button" class="btn btn-small">Eksport backupu</button>
+        </div>
+
+        <label class="file-label">
+          Wczytaj backup JSON
+          <input id="importBackupInput" type="file" accept="application/json" />
+        </label>
+        <div class="actions compact-actions">
+          <button id="importBackupBtn" type="button" class="btn btn-small">Import danych</button>
+        </div>
+      </section>
     </aside>
   </main>
 
@@ -338,13 +465,18 @@
         <div class="row-title">
           <strong class="inv-number"></strong>
           <span class="status-badge"></span>
+          <span class="status-badge payment-badge"></span>
         </div>
         <p class="inv-meta"></p>
       </div>
       <div class="invoice-item-actions">
         <button type="button" class="btn btn-small preview-btn">Podgląd</button>
-        <button type="button" class="btn btn-small status-btn">Status</button>
+        <button type="button" class="btn btn-small status-btn">KSeF</button>
+        <button type="button" class="btn btn-small paid-btn">Płatność</button>
+        <button type="button" class="btn btn-small queue-btn">Kolejka</button>
+        <button type="button" class="btn btn-small clone-btn">Klonuj</button>
         <button type="button" class="btn btn-small pdf-btn">PDF</button>
+        <button type="button" class="btn btn-small delete-btn">Usuń</button>
       </div>
     </div>
   </template>
@@ -374,6 +506,54 @@
         <button type="button" class="btn btn-small pdf-download-btn">Pobierz</button>
         <button type="button" class="btn btn-small pdf-delete-btn">Usuń</button>
       </div>
+    </div>
+  </template>
+
+  <template id="ksefQueueItemTemplate">
+    <div class="invoice-item ksef-queue-item">
+      <div>
+        <div class="row-title">
+          <strong class="ksef-queue-number"></strong>
+          <span class="status-badge ksef-queue-status"></span>
+        </div>
+        <p class="cost-meta ksef-queue-meta"></p>
+      </div>
+      <div class="invoice-item-actions">
+        <button type="button" class="btn btn-small ksef-queue-send-btn">Wyślij</button>
+        <button type="button" class="btn btn-small ksef-queue-remove-btn">Usuń</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="invoiceItemRowTemplate">
+    <div class="invoice-row" data-row-id="">
+      <label>
+        Nazwa usługi / towaru
+        <input class="item-name" type="text" list="itemPresets" placeholder="np. Udzielanie świadczeń medycznych" required />
+      </label>
+      <label>
+        Ilość
+        <input class="item-qty" type="number" min="1" step="1" value="1" required />
+      </label>
+      <label>
+        Jednostka
+        <input class="item-unit" type="text" value="szt." />
+      </label>
+      <label>
+        Cena netto
+        <input class="item-net" type="number" min="0" step="0.01" value="0.00" required />
+      </label>
+      <label>
+        VAT
+        <select class="item-vat">
+          <option value="ZW">ZW</option>
+          <option value="23">23%</option>
+          <option value="8">8%</option>
+          <option value="5">5%</option>
+          <option value="0">0%</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-small remove-item-row-btn">Usuń</button>
     </div>
   </template>
 

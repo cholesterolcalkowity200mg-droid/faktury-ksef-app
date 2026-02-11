@@ -1,11 +1,15 @@
 const STORAGE = {
-  invoices: "ksef-issued-invoices-v3",
+  invoices: "ksef-issued-invoices-v4",
   costInvoices: "ksef-cost-invoices-v2",
   buyers: "ksef-buyers-v3",
   sellers: "ksef-sellers-v1",
   activeSellerId: "ksef-active-seller-id-v1",
-  itemPresets: "ksef-item-presets-v2",
-  legacyInvoices: "ksef-issued-invoices-v2",
+  itemPresets: "ksef-item-presets-v3",
+  settings: "ksef-settings-v1",
+  ksefQueue: "ksef-queue-v1",
+  draft: "ksef-form-draft-v1",
+  legacyInvoicesV3: "ksef-issued-invoices-v3",
+  legacyInvoicesV2: "ksef-issued-invoices-v2",
   legacyBuyers: "ksef-buyers-v2",
 };
 
@@ -23,6 +27,20 @@ const MONTHS_PL = [
   "listopad",
   "grudzień",
 ];
+
+const statusOrder = ["DO_WYSYLKI", "WYSLANA", "UPO"];
+const paymentStatusOrder = ["NIEOPLACONA", "CZESCIOWO", "OPLACONA"];
+const queueStatusOrder = ["OCZEKUJE", "PRZETWARZANIE", "WYSLANA", "UPO", "BLAD"];
+
+const defaultSettings = {
+  invoicePrefix: "FV",
+  dueDays: 14,
+  defaultCurrency: "PLN",
+  defaultPaymentMethod: "PRZELEW",
+  ksefEnv: "demo",
+  ksefBridgeUrl: "",
+  ksefCredentialHint: "",
+};
 
 const defaultSellers = [
   {
@@ -75,8 +93,6 @@ const defaultItemPresets = [
   "Usługi medyczne - miesiąc rozliczeniowy",
 ];
 
-const statusOrder = ["DO_WYSYLKI", "WYSLANA", "UPO"];
-
 const dom = {
   form: document.getElementById("invoiceForm"),
   issueDateInput: document.getElementById("issueDate"),
@@ -84,6 +100,10 @@ const dom = {
   dueDateInput: document.getElementById("dueDate"),
   invoiceNumberInput: document.getElementById("invoiceNumber"),
   ksefStatusInput: document.getElementById("ksefStatus"),
+  paymentMethodInput: document.getElementById("paymentMethod"),
+  paymentStatusInput: document.getElementById("paymentStatus"),
+  currencyInput: document.getElementById("currency"),
+
   sellerSearchInput: document.getElementById("sellerSearch"),
   sellerSuggestions: document.getElementById("sellerSuggestions"),
   activeSellerInfo: document.getElementById("activeSellerInfo"),
@@ -95,21 +115,26 @@ const dom = {
   buyerRegonInput: document.getElementById("buyerRegon"),
   buyerAddressInput: document.getElementById("buyerAddress"),
 
-  itemNameInput: document.getElementById("itemName"),
-  qtyInput: document.getElementById("quantity"),
-  unitNetInput: document.getElementById("unitNet"),
-  vatTypeInput: document.getElementById("vatType"),
-  currencyInput: document.getElementById("currency"),
+  invoiceItemsRows: document.getElementById("invoiceItemsRows"),
+  addItemRowBtn: document.getElementById("addItemRowBtn"),
+  invoiceItemRowTemplate: document.getElementById("invoiceItemRowTemplate"),
+  itemPresets: document.getElementById("itemPresets"),
+
   noteInput: document.getElementById("invoiceNote"),
+  tagsInput: document.getElementById("invoiceTags"),
+  internalNoteInput: document.getElementById("invoiceInternalNote"),
 
   sumNet: document.getElementById("sumNet"),
   sumVat: document.getElementById("sumVat"),
   sumGross: document.getElementById("sumGross"),
+  vatSummary: document.getElementById("vatSummary"),
 
   invoiceGroups: document.getElementById("invoiceGroups"),
   summaryCards: document.getElementById("summaryCards"),
   issuedMonthFilter: document.getElementById("issuedMonthFilter"),
   issuedTextFilter: document.getElementById("issuedTextFilter"),
+  issuedKsefFilter: document.getElementById("issuedKsefFilter"),
+  issuedPaymentFilter: document.getElementById("issuedPaymentFilter"),
 
   previewDialog: document.getElementById("previewDialog"),
   previewContent: document.getElementById("previewContent"),
@@ -119,12 +144,14 @@ const dom = {
   invoiceItemTemplate: document.getElementById("invoiceItemTemplate"),
   costItemTemplate: document.getElementById("costItemTemplate"),
   costPdfItemTemplate: document.getElementById("costPdfItemTemplate"),
-  itemPresets: document.getElementById("itemPresets"),
+  ksefQueueItemTemplate: document.getElementById("ksefQueueItemTemplate"),
 
   issuedTabBtn: document.getElementById("issuedTabBtn"),
   costTabBtn: document.getElementById("costTabBtn"),
+  ksefTabBtn: document.getElementById("ksefTabBtn"),
   issuedView: document.getElementById("issuedView"),
   costView: document.getElementById("costView"),
+  ksefView: document.getElementById("ksefView"),
 
   costForm: document.getElementById("costForm"),
   costNumber: document.getElementById("costNumber"),
@@ -144,6 +171,10 @@ const dom = {
   downloadAllCostPdfsBtn: document.getElementById("downloadAllCostPdfsBtn"),
   costPdfGroups: document.getElementById("costPdfGroups"),
 
+  ksefQueueList: document.getElementById("ksefQueueList"),
+  ksefConfigInfo: document.getElementById("ksefConfigInfo"),
+  sendKsefQueueBtn: document.getElementById("sendKsefQueueBtn"),
+
   sellersPanelSearch: document.getElementById("sellersPanelSearch"),
   sellersList: document.getElementById("sellersList"),
   sellerForm: document.getElementById("sellerForm"),
@@ -158,22 +189,42 @@ const dom = {
   buyersPanelSearch: document.getElementById("buyersPanelSearch"),
   buyersList: document.getElementById("buyersList"),
 
+  settingsForm: document.getElementById("settingsForm"),
+  saveSettingsBtn: document.getElementById("saveSettingsBtn"),
+  settingInvoicePrefix: document.getElementById("settingInvoicePrefix"),
+  settingDueDays: document.getElementById("settingDueDays"),
+  settingDefaultCurrency: document.getElementById("settingDefaultCurrency"),
+  settingDefaultPaymentMethod: document.getElementById("settingDefaultPaymentMethod"),
+  settingKsefEnv: document.getElementById("settingKsefEnv"),
+  settingKsefBridgeUrl: document.getElementById("settingKsefBridgeUrl"),
+  settingKsefCredentialHint: document.getElementById("settingKsefCredentialHint"),
+
   newInvoiceBtn: document.getElementById("newInvoiceBtn"),
   copyLastInvoiceBtn: document.getElementById("copyLastInvoiceBtn"),
   loadLastForBuyerBtn: document.getElementById("loadLastForBuyerBtn"),
   exportKsefBtn: document.getElementById("exportKsefBtn"),
+  exportKsefXmlBtn: document.getElementById("exportKsefXmlBtn"),
+  queueToKsefBtn: document.getElementById("queueToKsefBtn"),
   saveSellerBtn: document.getElementById("saveSellerBtn"),
   saveBuyerFromFormBtn: document.getElementById("saveBuyerFromFormBtn"),
   addBuyerFromFormBtn: document.getElementById("addBuyerFromFormBtn"),
+  exportMonthCsvBtn: document.getElementById("exportMonthCsvBtn"),
+  bulkQueueKsefBtn: document.getElementById("bulkQueueKsefBtn"),
+  exportBackupBtn: document.getElementById("exportBackupBtn"),
+  importBackupInput: document.getElementById("importBackupInput"),
+  importBackupBtn: document.getElementById("importBackupBtn"),
 };
 
 let invoices = [];
 let costInvoices = [];
 let buyers = [];
 let sellers = [];
+let settings = { ...defaultSettings };
+let ksefQueue = [];
 let activeSellerId = "";
 let itemPresets = [];
 let previewInvoiceId = "";
+let draftSaveTimer = null;
 
 const costPdfDb = openCostPdfDb();
 
@@ -182,45 +233,71 @@ init();
 function init() {
   migrateLegacyData();
 
-  invoices = loadArray(STORAGE.invoices, []);
+  invoices = loadArray(STORAGE.invoices, []).map(normalizeInvoiceRecord);
   costInvoices = loadArray(STORAGE.costInvoices, []);
   buyers = mergeBuyers(defaultBuyers, loadArray(STORAGE.buyers, []));
   sellers = mergeSellers(defaultSellers, loadArray(STORAGE.sellers, []));
   itemPresets = mergePresets(defaultItemPresets, loadArray(STORAGE.itemPresets, []));
+  settings = { ...defaultSettings, ...loadObject(STORAGE.settings, {}) };
+  ksefQueue = loadArray(STORAGE.ksefQueue, []).map(normalizeQueueItem);
 
   activeSellerId = localStorage.getItem(STORAGE.activeSellerId) || (sellers[0] && sellers[0].id) || "";
   if (!sellers.some((seller) => seller.id === activeSellerId) && sellers[0]) {
     activeSellerId = sellers[0].id;
   }
 
+  saveInvoices();
+  saveCostInvoices();
   saveBuyers();
   saveSellers();
   saveItemPresets();
+  saveSettings();
+  saveKsefQueue();
   saveActiveSeller();
 
   setInitialInvoiceDates();
   setInitialCostDates();
-  setDefaultInvoiceNumber();
   setDefaultCostPdfMonth();
-  calculateTotals();
   renderItemPresets();
+  renderSettingsForm();
+  ensureAtLeastOneInvoiceRow();
+  setDefaultInvoiceNumber();
+  applySettingsToFormDefaults();
+  restoreDraftIfAvailable();
+  calculateTotals();
 
   bindEvents();
   renderAll();
-
   registerServiceWorker();
 }
 
 function bindEvents() {
   dom.form.addEventListener("submit", onSaveInvoice);
-  dom.vatTypeInput.addEventListener("change", calculateTotals);
-  dom.qtyInput.addEventListener("input", calculateTotals);
-  dom.unitNetInput.addEventListener("input", calculateTotals);
+
+  dom.form.addEventListener("input", (event) => {
+    if (event.target.closest(".invoice-row")) {
+      calculateTotals();
+    }
+    scheduleDraftSave();
+  });
+  dom.form.addEventListener("change", (event) => {
+    if (event.target.closest(".invoice-row")) {
+      calculateTotals();
+    }
+    scheduleDraftSave();
+  });
 
   dom.issueDateInput.addEventListener("change", () => {
     setServiceEndFromIssueDate(dom.issueDateInput.value);
     setDueDateFromIssueDate(dom.issueDateInput.value);
     setDefaultInvoiceNumber();
+    scheduleDraftSave();
+  });
+
+  dom.addItemRowBtn.addEventListener("click", () => {
+    addItemRow({ name: "", quantity: 1, unit: "szt.", unitNet: 0, vatType: "ZW" });
+    calculateTotals();
+    scheduleDraftSave();
   });
 
   dom.sellerSearchInput.addEventListener("input", onSellerSearch);
@@ -234,15 +311,21 @@ function bindEvents() {
   dom.loadLastForBuyerBtn.addEventListener("click", loadLastInvoiceForBuyer);
 
   dom.exportKsefBtn.addEventListener("click", exportCurrentToKsefJson);
+  dom.exportKsefXmlBtn.addEventListener("click", exportCurrentToKsefXml);
+  dom.queueToKsefBtn.addEventListener("click", queueCurrentInvoiceFromForm);
+
   dom.saveSellerBtn.addEventListener("click", onSaveSeller);
   dom.saveBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
   dom.addBuyerFromFormBtn.addEventListener("click", saveBuyerFromForm);
 
   dom.issuedMonthFilter.addEventListener("input", renderIssuedGroups);
   dom.issuedTextFilter.addEventListener("input", renderIssuedGroups);
+  dom.issuedKsefFilter.addEventListener("change", renderIssuedGroups);
+  dom.issuedPaymentFilter.addEventListener("change", renderIssuedGroups);
 
   dom.issuedTabBtn.addEventListener("click", () => activateTab("issued"));
   dom.costTabBtn.addEventListener("click", () => activateTab("cost"));
+  dom.ksefTabBtn.addEventListener("click", () => activateTab("ksef"));
 
   dom.costForm.addEventListener("submit", onSaveCostInvoice);
 
@@ -253,6 +336,16 @@ function bindEvents() {
     const invoice = invoices.find((entry) => entry.id === previewInvoiceId);
     if (invoice) printInvoice(invoice);
   });
+
+  dom.sendKsefQueueBtn.addEventListener("click", sendEntireKsefQueue);
+  dom.exportMonthCsvBtn.addEventListener("click", exportIssuedCsv);
+  dom.bulkQueueKsefBtn.addEventListener("click", bulkQueueFilteredInvoices);
+
+  dom.saveSettingsBtn.addEventListener("click", onSaveSettings);
+  dom.settingsForm.addEventListener("input", onSettingsPreviewInput);
+
+  dom.exportBackupBtn.addEventListener("click", exportBackup);
+  dom.importBackupBtn.addEventListener("click", importBackupFromFile);
 
   document.addEventListener("click", (event) => {
     if (!event.target.closest("#sellerSearch") && !event.target.closest("#sellerSuggestions")) {
@@ -272,30 +365,34 @@ function renderAll() {
   renderSellersPanel();
   renderBuyersPanel();
   renderCostPdfGroups();
+  renderKsefQueue();
+  renderKsefConfigInfo();
 }
 
 function activateTab(name) {
   const isIssued = name === "issued";
+  const isCost = name === "cost";
+  const isKsef = name === "ksef";
+
   dom.issuedTabBtn.classList.toggle("active", isIssued);
-  dom.costTabBtn.classList.toggle("active", !isIssued);
+  dom.costTabBtn.classList.toggle("active", isCost);
+  dom.ksefTabBtn.classList.toggle("active", isKsef);
+
   dom.issuedView.classList.toggle("active", isIssued);
-  dom.costView.classList.toggle("active", !isIssued);
+  dom.costView.classList.toggle("active", isCost);
+  dom.ksefView.classList.toggle("active", isKsef);
 }
 
 function migrateLegacyData() {
-  const oldInvoices = loadArray(STORAGE.legacyInvoices, []);
-  if (oldInvoices.length > 0 && loadArray(STORAGE.invoices, []).length === 0) {
-    const migrated = oldInvoices.map((inv) => {
-      const seller = normalizeSeller(inv.seller || defaultSellers[0]);
-      return {
-        ...inv,
-        id: inv.id || createId(),
-        seller,
-        sellerId: inv.sellerId || seller.id,
-        ksefStatus: inv.ksefStatus || "DO_WYSYLKI",
-        monthGroup: inv.monthGroup || toMonthKey(inv.issueDate),
-      };
-    });
+  const current = loadArray(STORAGE.invoices, []);
+  if (current.length > 0) return;
+
+  const legacyV3 = loadArray(STORAGE.legacyInvoicesV3, []);
+  const legacyV2 = loadArray(STORAGE.legacyInvoicesV2, []);
+  const source = legacyV3.length > 0 ? legacyV3 : legacyV2;
+
+  if (source.length > 0) {
+    const migrated = source.map((entry) => normalizeInvoiceRecord(entry));
     saveArray(STORAGE.invoices, migrated);
   }
 
@@ -305,12 +402,92 @@ function migrateLegacyData() {
   }
 }
 
+function normalizeInvoiceRecord(invoice) {
+  const seller = normalizeSeller(invoice.seller || {});
+  const item = invoice.item || {};
+
+  const items = Array.isArray(invoice.items) && invoice.items.length > 0
+    ? invoice.items.map(normalizeInvoiceItem)
+    : [
+      normalizeInvoiceItem({
+        name: item.name || "",
+        quantity: item.quantity || 1,
+        unit: item.unit || "szt.",
+        unitNet: item.unitNet || 0,
+        vatType: item.vatType || "ZW",
+      }),
+    ];
+
+  const totals = calculateTotalsForItems(items);
+
+  return {
+    id: invoice.id || createId(),
+    invoiceNumber: invoice.invoiceNumber || "",
+    issueDate: invoice.issueDate || toDateInput(new Date()),
+    serviceEndDate: invoice.serviceEndDate || "",
+    dueDate: invoice.dueDate || "",
+    ksefStatus: statusOrder.includes(invoice.ksefStatus) ? invoice.ksefStatus : "DO_WYSYLKI",
+    paymentMethod: invoice.paymentMethod || "PRZELEW",
+    paymentStatus: paymentStatusOrder.includes(invoice.paymentStatus) ? invoice.paymentStatus : "NIEOPLACONA",
+    sellerId: invoice.sellerId || seller.id,
+    seller,
+    buyer: {
+      name: invoice.buyer && invoice.buyer.name || "",
+      nip: invoice.buyer && invoice.buyer.nip || "",
+      regon: invoice.buyer && invoice.buyer.regon || "",
+      address: invoice.buyer && invoice.buyer.address || "",
+    },
+    item: items[0],
+    items,
+    note: invoice.note || "",
+    tags: Array.isArray(invoice.tags) ? invoice.tags : parseTags(invoice.tags || ""),
+    internalNote: invoice.internalNote || "",
+    currency: invoice.currency || "PLN",
+    totals,
+    vatSummary: totals.vatSummary,
+    monthGroup: invoice.monthGroup || toMonthKey(invoice.issueDate),
+    ksefReferenceNumber: invoice.ksefReferenceNumber || "",
+    upoNumber: invoice.upoNumber || "",
+    createdAt: invoice.createdAt || new Date().toISOString(),
+    updatedAt: invoice.updatedAt || invoice.createdAt || new Date().toISOString(),
+  };
+}
+
+function normalizeInvoiceItem(item) {
+  return {
+    id: item.id || createId(),
+    name: item.name || "",
+    quantity: Math.max(1, toNumber(item.quantity) || 1),
+    unit: item.unit || "szt.",
+    unitNet: toNumber(item.unitNet),
+    vatType: ["23", "8", "5", "0", "ZW"].includes(String(item.vatType)) ? String(item.vatType) : "ZW",
+  };
+}
+
+function normalizeQueueItem(item) {
+  return {
+    id: item.id || createId(),
+    invoiceId: item.invoiceId || "",
+    invoiceNumber: item.invoiceNumber || "",
+    env: item.env || settings.ksefEnv || "demo",
+    status: queueStatusOrder.includes(item.status) ? item.status : "OCZEKUJE",
+    attempts: toNumber(item.attempts),
+    lastMessage: item.lastMessage || "",
+    createdAt: item.createdAt || new Date().toISOString(),
+    lastAttemptAt: item.lastAttemptAt || "",
+    upoNumber: item.upoNumber || "",
+    ksefReferenceNumber: item.ksefReferenceNumber || "",
+    invoiceSnapshot: item.invoiceSnapshot ? normalizeInvoiceRecord(item.invoiceSnapshot) : null,
+  };
+}
+
 function setInitialInvoiceDates() {
   const today = new Date();
   dom.issueDateInput.value = toDateInput(today);
   setServiceEndFromIssueDate(dom.issueDateInput.value);
   setDueDateFromIssueDate(dom.issueDateInput.value);
   dom.ksefStatusInput.value = "DO_WYSYLKI";
+  dom.paymentStatusInput.value = "NIEOPLACONA";
 }
 
 function setInitialCostDates() {
@@ -336,19 +513,25 @@ function setServiceEndFromIssueDate(issueDateStr) {
 function setDueDateFromIssueDate(issueDateStr) {
   if (!issueDateStr) return;
   const issueDate = new Date(issueDateStr);
-  issueDate.setDate(issueDate.getDate() + 14);
+  issueDate.setDate(issueDate.getDate() + clamp(toNumber(settings.dueDays), 1, 90));
   dom.dueDateInput.value = toDateInput(issueDate);
+}
+
+function applySettingsToFormDefaults() {
+  dom.currencyInput.value = settings.defaultCurrency || "PLN";
+  dom.paymentMethodInput.value = settings.defaultPaymentMethod || "PRZELEW";
 }
 
 function resetFormForNewInvoice() {
   dom.form.reset();
+  dom.invoiceItemsRows.innerHTML = "";
+  ensureAtLeastOneInvoiceRow();
   setInitialInvoiceDates();
-  dom.qtyInput.value = "1";
-  dom.unitNetInput.value = "0.00";
-  dom.vatTypeInput.value = "ZW";
+  applySettingsToFormDefaults();
   setDefaultInvoiceNumber();
   calculateTotals();
   renderActiveSellerInfo();
+  clearDraft();
 }
 
 function setDefaultInvoiceNumber() {
@@ -357,7 +540,13 @@ function setDefaultInvoiceNumber() {
   const yyyy = String(issueDate.getFullYear());
   const group = `${mm}.${yyyy}`;
   const seq = String(invoices.filter((inv) => toMonthKey(inv.issueDate) === group).length + 1).padStart(3, "0");
-  dom.invoiceNumberInput.value = `FV/${mm}/${yyyy}/${seq}`;
+  const prefix = sanitizeInvoicePrefix(settings.invoicePrefix || "FV");
+  dom.invoiceNumberInput.value = `${prefix}/${mm}/${yyyy}/${seq}`;
+}
+
+function sanitizeInvoicePrefix(prefix) {
+  const safe = String(prefix || "FV").trim().toUpperCase().replaceAll(" ", "");
+  return safe || "FV";
 }
 
 function copyLastInvoiceToForm() {
@@ -367,22 +556,9 @@ function copyLastInvoiceToForm() {
   }
 
   const last = invoices[0];
-  fillBuyerIntoForm(last.buyer || {});
-
-  if (last.sellerId) {
-    setActiveSeller(last.sellerId);
-  }
-
-  dom.itemNameInput.value = (last.item && last.item.name) || "";
-  dom.qtyInput.value = String((last.item && last.item.quantity) || 1);
-  dom.unitNetInput.value = String((last.item && last.item.unitNet) || 0);
-  dom.vatTypeInput.value = (last.item && last.item.vatType) || "ZW";
-  dom.noteInput.value = last.note || "";
+  fillFormFromInvoice(last, { newDates: true, keepNumber: false });
   dom.ksefStatusInput.value = "DO_WYSYLKI";
-  dom.currencyInput.value = last.currency || "PLN";
-
-  setInitialInvoiceDates();
-  setDefaultInvoiceNumber();
+  dom.paymentStatusInput.value = "NIEOPLACONA";
   calculateTotals();
 }
 
@@ -399,29 +575,147 @@ function loadLastInvoiceForBuyer() {
     return;
   }
 
-  dom.itemNameInput.value = (match.item && match.item.name) || "";
-  dom.qtyInput.value = String((match.item && match.item.quantity) || 1);
-  dom.unitNetInput.value = String((match.item && match.item.unitNet) || 0);
-  dom.vatTypeInput.value = (match.item && match.item.vatType) || "ZW";
-  dom.noteInput.value = match.note || "";
+  fillFormFromInvoice(match, { newDates: false, keepNumber: true, onlyItemsAndNotes: true });
   calculateTotals();
 }
 
+function fillFormFromInvoice(invoice, options = {}) {
+  const { newDates = false, keepNumber = false, onlyItemsAndNotes = false } = options;
+
+  if (!onlyItemsAndNotes) {
+    fillBuyerIntoForm(invoice.buyer || {});
+
+    if (invoice.sellerId) {
+      setActiveSeller(invoice.sellerId);
+    }
+
+    dom.paymentMethodInput.value = invoice.paymentMethod || settings.defaultPaymentMethod || "PRZELEW";
+    dom.paymentStatusInput.value = invoice.paymentStatus || "NIEOPLACONA";
+    dom.currencyInput.value = invoice.currency || settings.defaultCurrency || "PLN";
+    dom.ksefStatusInput.value = invoice.ksefStatus || "DO_WYSYLKI";
+
+    if (newDates) {
+      setInitialInvoiceDates();
+      setDefaultInvoiceNumber();
+    } else {
+      dom.issueDateInput.value = invoice.issueDate || dom.issueDateInput.value;
+      dom.serviceEndDateInput.value = invoice.serviceEndDate || dom.serviceEndDateInput.value;
+      dom.dueDateInput.value = invoice.dueDate || dom.dueDateInput.value;
+    }
+
+    if (keepNumber) {
+      dom.invoiceNumberInput.value = invoice.invoiceNumber || dom.invoiceNumberInput.value;
+    }
+  }
+
+  dom.noteInput.value = invoice.note || "";
+  dom.tagsInput.value = Array.isArray(invoice.tags) ? invoice.tags.join(", ") : "";
+  dom.internalNoteInput.value = invoice.internalNote || "";
+
+  const invoiceItems = Array.isArray(invoice.items) && invoice.items.length > 0
+    ? invoice.items
+    : (invoice.item ? [invoice.item] : []);
+
+  dom.invoiceItemsRows.innerHTML = "";
+  invoiceItems.forEach((item) => addItemRow(item));
+  ensureAtLeastOneInvoiceRow();
+}
+
+function ensureAtLeastOneInvoiceRow() {
+  if (dom.invoiceItemsRows.children.length === 0) {
+    addItemRow({ name: "", quantity: 1, unit: "szt.", unitNet: 0, vatType: "ZW" });
+  }
+}
+
+function addItemRow(item) {
+  const row = dom.invoiceItemRowTemplate.content.firstElementChild.cloneNode(true);
+  row.dataset.rowId = createId();
+
+  const normalized = normalizeInvoiceItem(item || {});
+  row.querySelector(".item-name").value = normalized.name;
+  row.querySelector(".item-qty").value = String(normalized.quantity || 1);
+  row.querySelector(".item-unit").value = normalized.unit || "szt.";
+  row.querySelector(".item-net").value = toFixed2(normalized.unitNet);
+  row.querySelector(".item-vat").value = normalized.vatType || "ZW";
+
+  row.querySelector(".remove-item-row-btn").addEventListener("click", () => {
+    if (dom.invoiceItemsRows.children.length === 1) {
+      alert("Faktura musi mieć przynajmniej jedną pozycję.");
+      return;
+    }
+    row.remove();
+    calculateTotals();
+    scheduleDraftSave();
+  });
+
+  dom.invoiceItemsRows.appendChild(row);
+}
+
+function collectItemRows() {
+  const rows = Array.from(dom.invoiceItemsRows.querySelectorAll(".invoice-row"));
+  const items = rows.map((row) => {
+    const name = row.querySelector(".item-name").value.trim();
+    const quantity = Math.max(1, toNumber(row.querySelector(".item-qty").value));
+    const unit = row.querySelector(".item-unit").value.trim() || "szt.";
+    const unitNet = toNumber(row.querySelector(".item-net").value);
+    const vatType = row.querySelector(".item-vat").value;
+
+    return normalizeInvoiceItem({ id: row.dataset.rowId || createId(), name, quantity, unit, unitNet, vatType });
+  });
+
+  return items;
+}
+
 function calculateTotals() {
-  const qty = toNumber(dom.qtyInput.value);
-  const unitNet = toNumber(dom.unitNetInput.value);
-  const vatType = dom.vatTypeInput.value;
-  const vatRate = vatType === "ZW" ? 0 : toNumber(vatType) / 100;
+  const items = collectItemRows();
+  const totals = calculateTotalsForItems(items);
 
-  const net = qty * unitNet;
-  const vat = net * vatRate;
-  const gross = net + vat;
+  dom.sumNet.textContent = formatMoney(totals.net, dom.currencyInput.value || "PLN");
+  dom.sumVat.textContent = formatMoney(totals.vat, dom.currencyInput.value || "PLN");
+  dom.sumGross.textContent = formatMoney(totals.gross, dom.currencyInput.value || "PLN");
 
-  dom.sumNet.textContent = formatMoney(net);
-  dom.sumVat.textContent = formatMoney(vat);
-  dom.sumGross.textContent = formatMoney(gross);
+  dom.vatSummary.innerHTML = "";
+  Object.keys(totals.vatSummary)
+    .sort((a, b) => (a === "ZW" ? 1 : b === "ZW" ? -1 : Number(b) - Number(a)))
+    .forEach((rate) => {
+      const value = totals.vatSummary[rate];
+      const chip = document.createElement("span");
+      chip.className = "vat-summary-chip";
+      const label = rate === "ZW" ? "ZW" : `${rate}%`;
+      chip.textContent = `${label}: netto ${formatMoney(value.net, dom.currencyInput.value || "PLN")} / VAT ${formatMoney(value.vat, dom.currencyInput.value || "PLN")}`;
+      dom.vatSummary.appendChild(chip);
+    });
 
-  return { net, vat, gross, vatRate };
+  return totals;
+}
+
+function calculateTotalsForItems(items) {
+  const vatSummary = {};
+
+  let net = 0;
+  let vat = 0;
+
+  items.forEach((item) => {
+    const lineNet = toNumber(item.quantity) * toNumber(item.unitNet);
+    const vatRate = item.vatType === "ZW" ? 0 : toNumber(item.vatType) / 100;
+    const lineVat = lineNet * vatRate;
+
+    net += lineNet;
+    vat += lineVat;
+
+    if (!vatSummary[item.vatType]) {
+      vatSummary[item.vatType] = { net: 0, vat: 0 };
+    }
+    vatSummary[item.vatType].net += lineNet;
+    vatSummary[item.vatType].vat += lineVat;
+  });
+
+  return {
+    net,
+    vat,
+    gross: net + vat,
+    vatSummary,
+  };
 }
 
 function onSaveInvoice(event) {
@@ -445,7 +739,14 @@ function onSaveInvoice(event) {
     return;
   }
 
-  const totals = calculateTotals();
+  const items = collectItemRows();
+  if (items.some((item) => !item.name)) {
+    alert("Każda pozycja faktury musi mieć nazwę.");
+    return;
+  }
+
+  const totals = calculateTotalsForItems(items);
+
   const invoice = {
     id: createId(),
     invoiceNumber: dom.invoiceNumberInput.value.trim(),
@@ -453,31 +754,40 @@ function onSaveInvoice(event) {
     serviceEndDate: dom.serviceEndDateInput.value,
     dueDate: dom.dueDateInput.value,
     ksefStatus: dom.ksefStatusInput.value,
+    paymentMethod: dom.paymentMethodInput.value,
+    paymentStatus: dom.paymentStatusInput.value,
     sellerId: seller.id,
     seller,
     buyer,
-    item: {
-      name: dom.itemNameInput.value.trim(),
-      quantity: toNumber(dom.qtyInput.value),
-      unitNet: toNumber(dom.unitNetInput.value),
-      vatType: dom.vatTypeInput.value,
-    },
+    item: items[0],
+    items,
     note: dom.noteInput.value.trim(),
+    internalNote: dom.internalNoteInput.value.trim(),
+    tags: parseTags(dom.tagsInput.value),
     currency: dom.currencyInput.value,
     totals,
+    vatSummary: totals.vatSummary,
     monthGroup: toMonthKey(dom.issueDateInput.value),
     createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ksefReferenceNumber: "",
+    upoNumber: "",
   };
+
+  const errors = validateInvoiceForKsef(invoice);
+  if (errors.length > 0 && !confirm(`Faktura ma braki dla KSeF:\n- ${errors.join("\n- ")}\n\nZapisać mimo to?`)) {
+    return;
+  }
 
   invoices.unshift(invoice);
   saveInvoices();
 
   rememberBuyer(buyer);
-  rememberItemPreset(invoice.item.name);
+  items.forEach((item) => rememberItemPreset(item.name));
 
   renderAll();
-  resetFormForNewInvoice();
   showPreview(invoice);
+  resetFormForNewInvoice();
 }
 
 function onSaveCostInvoice(event) {
@@ -553,9 +863,7 @@ async function downloadAllCostPdfs() {
     return;
   }
 
-  for (const record of records) {
-    downloadCostPdfRecord(record);
-  }
+  records.forEach((record) => downloadCostPdfRecord(record));
 }
 
 function onSellerSearch() {
@@ -581,6 +889,7 @@ function onSellerSearch() {
       setActiveSeller(seller.id);
       dom.sellerSearchInput.value = seller.name;
       dom.sellerSuggestions.hidden = true;
+      scheduleDraftSave();
     });
     dom.sellerSuggestions.appendChild(btn);
   });
@@ -608,8 +917,9 @@ function renderActiveSellerInfo() {
 
   dom.activeSellerInfo.innerHTML = `
     <strong>Aktywny sprzedawca:</strong> ${escapeHtml(seller.name)}<br />
-    NIP: ${escapeHtml(seller.nip || "-")}<br />
-    ${escapeHtml(seller.address || "")}
+    NIP: ${escapeHtml(seller.nip || "-")} | REGON: ${escapeHtml(seller.regon || "-")}<br />
+    ${escapeHtml(seller.address || "")}<br />
+    Konto: ${escapeHtml(seller.bank || "-")}
   `;
 }
 
@@ -746,6 +1056,7 @@ function fillBuyerIntoForm(buyer) {
   dom.buyerAddressInput.value = buyer.address || "";
   dom.buyerSearchInput.value = buyer.name || "";
   dom.buyerSuggestions.hidden = true;
+  scheduleDraftSave();
 }
 
 function saveBuyerFromForm() {
@@ -827,11 +1138,21 @@ function renderSummary() {
   const costs = costsThisMonth.reduce((sum, cost) => sum + toNumber(cost.gross), 0);
   const pending = invoices.filter((invoice) => invoice.ksefStatus === "DO_WYSYLKI").length;
 
+  const overduePayments = invoices.filter((invoice) => {
+    if (invoice.paymentStatus === "OPLACONA") return false;
+    if (!invoice.dueDate) return false;
+    return new Date(invoice.dueDate) < startOfDay(new Date());
+  }).length;
+
+  const queuePending = ksefQueue.filter((item) => item.status === "OCZEKUJE" || item.status === "BLAD").length;
+
   const cards = [
     { label: `Sprzedaż ${currentMonthLabel}`, value: formatMoney(sales) },
     { label: `Koszty ${currentMonthLabel}`, value: formatMoney(costs) },
     { label: "Saldo miesiąca", value: formatMoney(sales - costs) },
     { label: "Do wysyłki KSeF", value: String(pending) },
+    { label: "Zaległe płatności", value: String(overduePayments) },
+    { label: "Kolejka KSeF", value: String(queuePending) },
   ];
 
   dom.summaryCards.innerHTML = "";
@@ -843,11 +1164,13 @@ function renderSummary() {
   });
 }
 
-function renderIssuedGroups() {
+function getFilteredInvoices() {
   const monthFilter = dom.issuedMonthFilter.value.trim().toLowerCase();
   const textFilter = dom.issuedTextFilter.value.trim().toLowerCase();
+  const ksefFilter = dom.issuedKsefFilter.value;
+  const paymentFilter = dom.issuedPaymentFilter.value;
 
-  const filtered = invoices.filter((invoice) => {
+  return invoices.filter((invoice) => {
     const monthKey = toMonthKey(invoice.issueDate);
     const monthLabel = monthLabelFromKey(monthKey).toLowerCase();
     const monthValue = `${monthKey} ${monthLabel}`;
@@ -862,12 +1185,21 @@ function renderIssuedGroups() {
       invoice.buyer && invoice.buyer.address || ""
     } ${
       invoice.seller && invoice.seller.name || ""
+    } ${
+      Array.isArray(invoice.tags) ? invoice.tags.join(" ") : ""
     }`.toLowerCase();
 
     const monthOk = !monthFilter || monthValue.includes(monthFilter);
     const textOk = !textFilter || text.includes(textFilter);
-    return monthOk && textOk;
+    const ksefOk = !ksefFilter || invoice.ksefStatus === ksefFilter;
+    const paymentOk = !paymentFilter || invoice.paymentStatus === paymentFilter;
+
+    return monthOk && textOk && ksefOk && paymentOk;
   });
+}
+
+function renderIssuedGroups() {
+  const filtered = getFilteredInvoices();
 
   dom.invoiceGroups.innerHTML = "";
   if (filtered.length === 0) {
@@ -893,12 +1225,20 @@ function renderIssuedGroups() {
       badge.textContent = invoiceStatusLabel(invoice.ksefStatus);
       badge.className = `status-badge ${invoiceStatusClass(invoice.ksefStatus)}`;
 
+      const paymentBadge = row.querySelector(".payment-badge");
+      paymentBadge.textContent = paymentStatusLabel(invoice.paymentStatus);
+      paymentBadge.className = `status-badge ${paymentStatusClass(invoice.paymentStatus)}`;
+
       const gross = formatMoney(toNumber(invoice.totals && invoice.totals.gross), invoice.currency || "PLN");
       row.querySelector(".inv-meta").textContent = `${invoice.buyer && invoice.buyer.name || "-"} • ${invoice.issueDate || "-"} • ${gross}`;
 
       row.querySelector(".preview-btn").addEventListener("click", () => showPreview(invoice));
       row.querySelector(".pdf-btn").addEventListener("click", () => printInvoice(invoice));
       row.querySelector(".status-btn").addEventListener("click", () => cycleInvoiceStatus(invoice.id));
+      row.querySelector(".paid-btn").addEventListener("click", () => cyclePaymentStatus(invoice.id));
+      row.querySelector(".queue-btn").addEventListener("click", () => queueInvoiceForKsef(invoice.id));
+      row.querySelector(".clone-btn").addEventListener("click", () => cloneInvoiceToForm(invoice.id));
+      row.querySelector(".delete-btn").addEventListener("click", () => deleteInvoice(invoice.id));
 
       itemsRoot.appendChild(row);
     });
@@ -983,6 +1323,52 @@ async function renderCostPdfGroups() {
   });
 }
 
+function renderKsefQueue() {
+  dom.ksefQueueList.innerHTML = "";
+  if (ksefQueue.length === 0) {
+    dom.ksefQueueList.innerHTML = "<p>Brak dokumentów w kolejce KSeF.</p>";
+    return;
+  }
+
+  const sorted = [...ksefQueue].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+  sorted.forEach((item) => {
+    const row = dom.ksefQueueItemTemplate.content.firstElementChild.cloneNode(true);
+    row.querySelector(".ksef-queue-number").textContent = item.invoiceNumber || "(brak numeru)";
+
+    const badge = row.querySelector(".ksef-queue-status");
+    badge.textContent = queueStatusLabel(item.status);
+    badge.className = `status-badge ${queueStatusClass(item.status)}`;
+
+    const metaParts = [
+      `Środowisko: ${item.env}`,
+      `Próby: ${item.attempts}`,
+      item.invoiceSnapshot && !item.invoiceId ? "Źródło: formularz roboczy" : "",
+      item.lastMessage ? `Info: ${item.lastMessage}` : "",
+      item.lastAttemptAt ? `Ostatnia próba: ${formatDateTime(item.lastAttemptAt)}` : "",
+      item.upoNumber ? `UPO: ${item.upoNumber}` : "",
+    ].filter(Boolean);
+    row.querySelector(".ksef-queue-meta").textContent = metaParts.join(" • ");
+
+    row.querySelector(".ksef-queue-send-btn").addEventListener("click", () => sendSingleQueueItem(item.id));
+    row.querySelector(".ksef-queue-remove-btn").addEventListener("click", () => removeQueueItem(item.id));
+
+    dom.ksefQueueList.appendChild(row);
+  });
+}
+
+function renderKsefConfigInfo() {
+  const hasBridge = Boolean(String(settings.ksefBridgeUrl || "").trim());
+  const env = settings.ksefEnv || "demo";
+
+  if (!hasBridge || env === "demo") {
+    dom.ksefConfigInfo.textContent = "Tryb demo: wysyłka jest symulowana lokalnie. Aby wysyłać realnie do KSeF, ustaw URL backendu integracyjnego, obsługę podpisu/tokenu i środowisko test/prod.";
+    return;
+  }
+
+  dom.ksefConfigInfo.textContent = `Tryb ${env}: aktywny backend integracyjny ${settings.ksefBridgeUrl}. Przed wysyłką upewnij się, że backend podpisuje i waliduje XML FA(2).`;
+}
+
 function cycleInvoiceStatus(invoiceId) {
   const index = invoices.findIndex((invoice) => invoice.id === invoiceId);
   if (index < 0) return;
@@ -990,6 +1376,20 @@ function cycleInvoiceStatus(invoiceId) {
   const current = invoices[index].ksefStatus || "DO_WYSYLKI";
   const next = statusOrder[(statusOrder.indexOf(current) + 1) % statusOrder.length];
   invoices[index].ksefStatus = next;
+  invoices[index].updatedAt = new Date().toISOString();
+
+  saveInvoices();
+  renderAll();
+}
+
+function cyclePaymentStatus(invoiceId) {
+  const index = invoices.findIndex((invoice) => invoice.id === invoiceId);
+  if (index < 0) return;
+
+  const current = invoices[index].paymentStatus || "NIEOPLACONA";
+  const next = paymentStatusOrder[(paymentStatusOrder.indexOf(current) + 1) % paymentStatusOrder.length];
+  invoices[index].paymentStatus = next;
+  invoices[index].updatedAt = new Date().toISOString();
 
   saveInvoices();
   renderAll();
@@ -1002,6 +1402,33 @@ function toggleCostStatus(costId) {
   costInvoices[index].status = costInvoices[index].status === "OPLACONA" ? "NIEOPLACONA" : "OPLACONA";
   saveCostInvoices();
   renderAll();
+}
+
+function deleteInvoice(invoiceId) {
+  const invoice = invoices.find((entry) => entry.id === invoiceId);
+  if (!invoice) return;
+
+  if (!confirm(`Usunąć fakturę ${invoice.invoiceNumber}?`)) return;
+
+  invoices = invoices.filter((entry) => entry.id !== invoiceId);
+  ksefQueue = ksefQueue.filter((item) => item.invoiceId !== invoiceId);
+
+  saveInvoices();
+  saveKsefQueue();
+  renderAll();
+}
+
+function cloneInvoiceToForm(invoiceId) {
+  const invoice = invoices.find((entry) => entry.id === invoiceId);
+  if (!invoice) return;
+
+  fillFormFromInvoice(invoice, { newDates: true, keepNumber: false, onlyItemsAndNotes: false });
+  dom.ksefStatusInput.value = "DO_WYSYLKI";
+  dom.paymentStatusInput.value = "NIEOPLACONA";
+  setDefaultInvoiceNumber();
+  calculateTotals();
+  activateTab("issued");
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function showPreview(invoice) {
@@ -1062,10 +1489,24 @@ function printInvoice(invoice) {
 
 function renderInvoicePreviewHtml(invoice) {
   const previewSeller = invoice.seller || getActiveSeller() || defaultSellers[0];
-  const vatLabel = invoice.item && invoice.item.vatType === "ZW" ? "ZW" : `${invoice.item && invoice.item.vatType || "0"}%`;
-  const vatAmount = invoice.item && invoice.item.vatType === "ZW"
-    ? "zwolniony"
-    : formatMoney(toNumber(invoice.totals && invoice.totals.vat), invoice.currency || "PLN");
+  const items = Array.isArray(invoice.items) && invoice.items.length > 0 ? invoice.items : [invoice.item];
+
+  const rows = items.map((item, idx) => {
+    const rate = item.vatType === "ZW" ? "ZW" : `${item.vatType}%`;
+    const net = toNumber(item.quantity) * toNumber(item.unitNet);
+    const vat = item.vatType === "ZW" ? 0 : net * (toNumber(item.vatType) / 100);
+    const gross = net + vat;
+
+    return `
+      <tr>
+        <td>${idx + 1}. ${escapeHtml(item.name || "")}</td>
+        <td>${escapeHtml(String(item.quantity || 0))} ${escapeHtml(item.unit || "szt.")}</td>
+        <td>${formatMoney(toNumber(item.unitNet), invoice.currency || "PLN")}</td>
+        <td>${escapeHtml(rate)}</td>
+        <td>${formatMoney(gross, invoice.currency || "PLN")}</td>
+      </tr>
+    `;
+  }).join("");
 
   return `
     <article class="invoice-preview" data-id="${escapeHtml(invoice.id || "")}">
@@ -1076,6 +1517,8 @@ function renderInvoicePreviewHtml(invoice) {
           <p><strong>Data zakończenia usługi:</strong> ${escapeHtml(invoice.serviceEndDate || "")}</p>
           <p><strong>Termin płatności:</strong> ${escapeHtml(invoice.dueDate || "")}</p>
           <p><strong>Status KSeF:</strong> ${escapeHtml(invoiceStatusLabel(invoice.ksefStatus))}</p>
+          <p><strong>Status płatności:</strong> ${escapeHtml(paymentStatusLabel(invoice.paymentStatus))}</p>
+          <p><strong>Metoda płatności:</strong> ${escapeHtml(paymentMethodLabel(invoice.paymentMethod))}</p>
         </div>
         <div>
           <h4>Sprzedawca</h4>
@@ -1098,6 +1541,8 @@ function renderInvoicePreviewHtml(invoice) {
         <div>
           <h4>Uwagi</h4>
           <p>${escapeHtml(invoice.note || "-")}</p>
+          <p><strong>Tagi:</strong> ${escapeHtml((invoice.tags || []).join(", ") || "-")}</p>
+          <p><strong>Notatka wewn.:</strong> ${escapeHtml(invoice.internalNote || "-")}</p>
         </div>
       </div>
 
@@ -1112,20 +1557,14 @@ function renderInvoicePreviewHtml(invoice) {
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>${escapeHtml(invoice.item && invoice.item.name || "")}</td>
-            <td>${escapeHtml(String(invoice.item && invoice.item.quantity || ""))}</td>
-            <td>${formatMoney(toNumber(invoice.item && invoice.item.unitNet), invoice.currency || "PLN")}</td>
-            <td>${escapeHtml(vatLabel)}</td>
-            <td>${formatMoney(toNumber(invoice.totals && invoice.totals.gross), invoice.currency || "PLN")}</td>
-          </tr>
+          ${rows}
         </tbody>
       </table>
 
       <div class="preview-totals">
         <div>
           <p><span>Netto:</span><strong>${formatMoney(toNumber(invoice.totals && invoice.totals.net), invoice.currency || "PLN")}</strong></p>
-          <p><span>VAT:</span><strong>${vatAmount}</strong></p>
+          <p><span>VAT:</span><strong>${formatMoney(toNumber(invoice.totals && invoice.totals.vat), invoice.currency || "PLN")}</strong></p>
           <p><span>Brutto:</span><strong>${formatMoney(toNumber(invoice.totals && invoice.totals.gross), invoice.currency || "PLN")}</strong></p>
         </div>
       </div>
@@ -1133,17 +1572,21 @@ function renderInvoicePreviewHtml(invoice) {
   `;
 }
 
-function exportCurrentToKsefJson() {
-  const totals = calculateTotals();
+function buildInvoiceDraftFromForm() {
   const seller = getActiveSeller();
+  const items = collectItemRows();
+  const totals = calculateTotalsForItems(items);
 
-  const draft = {
-    schema: "PL_FA(2)-roboczy",
+  return {
+    id: createId(),
     invoiceNumber: dom.invoiceNumberInput.value.trim(),
     issueDate: dom.issueDateInput.value,
     serviceEndDate: dom.serviceEndDateInput.value,
     dueDate: dom.dueDateInput.value,
     ksefStatus: dom.ksefStatusInput.value,
+    paymentMethod: dom.paymentMethodInput.value,
+    paymentStatus: dom.paymentStatusInput.value,
+    sellerId: seller ? seller.id : "",
     seller,
     buyer: {
       name: dom.buyerNameInput.value.trim(),
@@ -1151,25 +1594,342 @@ function exportCurrentToKsefJson() {
       regon: dom.buyerRegonInput.value.trim(),
       address: dom.buyerAddressInput.value.trim(),
     },
-    item: {
-      name: dom.itemNameInput.value.trim(),
-      quantity: toNumber(dom.qtyInput.value),
-      unitNet: toNumber(dom.unitNetInput.value),
-      vatType: dom.vatTypeInput.value,
-    },
+    item: items[0],
+    items,
     note: dom.noteInput.value.trim(),
+    internalNote: dom.internalNoteInput.value.trim(),
+    tags: parseTags(dom.tagsInput.value),
     totals,
+    vatSummary: totals.vatSummary,
     currency: dom.currencyInput.value,
     generatedAt: new Date().toISOString(),
   };
+}
 
-  const blob = new Blob([JSON.stringify(draft, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${draft.invoiceNumber || "faktura"}-ksef.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+function exportCurrentToKsefJson() {
+  const draft = buildInvoiceDraftFromForm();
+  const payload = {
+    schema: "PL_FA(2)-roboczy",
+    ...draft,
+  };
+  downloadBlob(`${draft.invoiceNumber || "faktura"}-ksef.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+}
+
+function exportCurrentToKsefXml() {
+  const draft = buildInvoiceDraftFromForm();
+  const xml = generateKsefXmlDraft(draft);
+  downloadBlob(`${draft.invoiceNumber || "faktura"}-ksef.xml`, xml, "application/xml;charset=utf-8");
+}
+
+function generateKsefXmlDraft(invoice) {
+  const items = Array.isArray(invoice.items) ? invoice.items : [];
+  const lines = items.map((item, idx) => {
+    const net = toNumber(item.quantity) * toNumber(item.unitNet);
+    const vatRate = item.vatType === "ZW" ? 0 : toNumber(item.vatType) / 100;
+    const vatAmount = net * vatRate;
+
+    return `
+      <Pozycja>
+        <Lp>${idx + 1}</Lp>
+        <Nazwa>${escapeXml(item.name || "")}</Nazwa>
+        <Ilosc>${toFixed2(item.quantity)}</Ilosc>
+        <Jednostka>${escapeXml(item.unit || "szt.")}</Jednostka>
+        <CenaNetto>${toFixed2(item.unitNet)}</CenaNetto>
+        <StawkaVAT>${escapeXml(item.vatType)}</StawkaVAT>
+        <WartoscNetto>${toFixed2(net)}</WartoscNetto>
+        <KwotaVAT>${toFixed2(vatAmount)}</KwotaVAT>
+      </Pozycja>`;
+  }).join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<FakturaRobocza>
+  <Naglowek>
+    <Schema>PL_FA(2)-roboczy</Schema>
+    <NumerFaktury>${escapeXml(invoice.invoiceNumber || "")}</NumerFaktury>
+    <DataWystawienia>${escapeXml(invoice.issueDate || "")}</DataWystawienia>
+    <DataZakonczeniaUslugi>${escapeXml(invoice.serviceEndDate || "")}</DataZakonczeniaUslugi>
+    <TerminPlatnosci>${escapeXml(invoice.dueDate || "")}</TerminPlatnosci>
+    <Waluta>${escapeXml(invoice.currency || "PLN")}</Waluta>
+    <MetodaPlatnosci>${escapeXml(invoice.paymentMethod || "PRZELEW")}</MetodaPlatnosci>
+  </Naglowek>
+  <Sprzedawca>
+    <Nazwa>${escapeXml(invoice.seller && invoice.seller.name || "")}</Nazwa>
+    <NIP>${escapeXml(invoice.seller && invoice.seller.nip || "")}</NIP>
+    <REGON>${escapeXml(invoice.seller && invoice.seller.regon || "")}</REGON>
+    <Adres>${escapeXml(invoice.seller && invoice.seller.address || "")}</Adres>
+  </Sprzedawca>
+  <Nabywca>
+    <Nazwa>${escapeXml(invoice.buyer && invoice.buyer.name || "")}</Nazwa>
+    <NIP>${escapeXml(invoice.buyer && invoice.buyer.nip || "")}</NIP>
+    <REGON>${escapeXml(invoice.buyer && invoice.buyer.regon || "")}</REGON>
+    <Adres>${escapeXml(invoice.buyer && invoice.buyer.address || "")}</Adres>
+  </Nabywca>
+  <Pozycje>
+${lines}
+  </Pozycje>
+  <Podsumowanie>
+    <Netto>${toFixed2(invoice.totals && invoice.totals.net)}</Netto>
+    <VAT>${toFixed2(invoice.totals && invoice.totals.vat)}</VAT>
+    <Brutto>${toFixed2(invoice.totals && invoice.totals.gross)}</Brutto>
+  </Podsumowanie>
+  <Uwagi>${escapeXml(invoice.note || "")}</Uwagi>
+</FakturaRobocza>
+`;
+}
+
+function validateInvoiceForKsef(invoice) {
+  const errors = [];
+
+  if (!invoice.invoiceNumber) errors.push("brak numeru faktury");
+  if (!invoice.issueDate) errors.push("brak daty wystawienia");
+  if (!invoice.serviceEndDate) errors.push("brak daty zakończenia usługi");
+  if (!invoice.seller || !invoice.seller.name) errors.push("brak danych sprzedawcy");
+  if (!invoice.seller || !invoice.seller.nip) errors.push("brak NIP sprzedawcy");
+  if (!invoice.buyer || !invoice.buyer.name) errors.push("brak nazwy nabywcy");
+  if (!invoice.buyer || !invoice.buyer.address) errors.push("brak adresu nabywcy");
+
+  if (!Array.isArray(invoice.items) || invoice.items.length === 0) {
+    errors.push("brak pozycji faktury");
+  } else {
+    invoice.items.forEach((item, idx) => {
+      if (!item.name) errors.push(`brak nazwy pozycji #${idx + 1}`);
+      if (toNumber(item.quantity) <= 0) errors.push(`ilość pozycji #${idx + 1} musi być > 0`);
+    });
+  }
+
+  return errors;
+}
+
+function queueCurrentInvoiceFromForm() {
+  const draft = buildInvoiceDraftFromForm();
+  const errors = validateInvoiceForKsef(draft);
+  if (errors.length > 0) {
+    alert(`Nie można dodać do kolejki. Braki:\n- ${errors.join("\n- ")}`);
+    return;
+  }
+
+  const fakeInvoice = {
+    ...draft,
+    id: createId(),
+    monthGroup: toMonthKey(draft.issueDate),
+  };
+
+  queueInvoiceBySnapshot(fakeInvoice);
+  alert("Dodano roboczą fakturę do kolejki KSeF (bez zapisu do rejestru sprzedaży).");
+}
+
+function queueInvoiceForKsef(invoiceId) {
+  const invoice = invoices.find((entry) => entry.id === invoiceId);
+  if (!invoice) return;
+
+  const errors = validateInvoiceForKsef(invoice);
+  if (errors.length > 0) {
+    alert(`Nie można dodać do kolejki. Braki:\n- ${errors.join("\n- ")}`);
+    return;
+  }
+
+  const exists = ksefQueue.some((item) => item.invoiceId === invoice.id && item.status !== "UPO");
+  if (exists) {
+    alert("Ta faktura już jest w aktywnej kolejce KSeF.");
+    return;
+  }
+
+  ksefQueue.unshift(normalizeQueueItem({
+    id: createId(),
+    invoiceId: invoice.id,
+    invoiceNumber: invoice.invoiceNumber,
+    env: settings.ksefEnv,
+    status: "OCZEKUJE",
+    attempts: 0,
+    lastMessage: "",
+    createdAt: new Date().toISOString(),
+  }));
+
+  saveKsefQueue();
+  renderAll();
+}
+
+function queueInvoiceBySnapshot(invoice) {
+  ksefQueue.unshift(normalizeQueueItem({
+    id: createId(),
+    invoiceId: "",
+    invoiceNumber: invoice.invoiceNumber,
+    env: settings.ksefEnv,
+    status: "OCZEKUJE",
+    attempts: 0,
+    lastMessage: "Wersja robocza z formularza",
+    createdAt: new Date().toISOString(),
+    invoiceSnapshot: invoice,
+  }));
+  saveKsefQueue();
+  renderAll();
+}
+
+async function sendEntireKsefQueue() {
+  const targets = ksefQueue.filter((item) => item.status === "OCZEKUJE" || item.status === "BLAD");
+  if (targets.length === 0) {
+    alert("Brak dokumentów do wysyłki w kolejce.");
+    return;
+  }
+
+  for (const item of targets) {
+    await sendSingleQueueItem(item.id);
+  }
+
+  renderAll();
+}
+
+async function sendSingleQueueItem(queueId) {
+  const queueIndex = ksefQueue.findIndex((item) => item.id === queueId);
+  if (queueIndex < 0) return;
+
+  const queueItem = ksefQueue[queueIndex];
+  const invoiceFromStore = invoices.find((entry) => entry.id === queueItem.invoiceId);
+  const invoice = invoiceFromStore || (queueItem.invoiceSnapshot ? normalizeInvoiceRecord(queueItem.invoiceSnapshot) : null);
+
+  if (!invoice) {
+    ksefQueue[queueIndex] = {
+      ...queueItem,
+      status: "BLAD",
+      attempts: queueItem.attempts + 1,
+      lastAttemptAt: new Date().toISOString(),
+      lastMessage: "Brak faktury w rejestrze (możliwie usunięta)",
+    };
+    saveKsefQueue();
+    renderAll();
+    return;
+  }
+
+  const errors = validateInvoiceForKsef(invoice);
+  if (errors.length > 0) {
+    ksefQueue[queueIndex] = {
+      ...queueItem,
+      status: "BLAD",
+      attempts: queueItem.attempts + 1,
+      lastAttemptAt: new Date().toISOString(),
+      lastMessage: `Braki: ${errors.join(", ")}`,
+    };
+    saveKsefQueue();
+    renderAll();
+    return;
+  }
+
+  ksefQueue[queueIndex] = {
+    ...queueItem,
+    status: "PRZETWARZANIE",
+    attempts: queueItem.attempts + 1,
+    lastAttemptAt: new Date().toISOString(),
+    lastMessage: "Przetwarzanie...",
+  };
+  saveKsefQueue();
+  renderAll();
+
+  const result = await sendInvoiceToKsef(invoice);
+
+  if (result.ok) {
+    const finalStatus = result.upoNumber ? "UPO" : "WYSLANA";
+
+    ksefQueue[queueIndex] = {
+      ...ksefQueue[queueIndex],
+      status: finalStatus,
+      lastMessage: result.message,
+      upoNumber: result.upoNumber || "",
+      ksefReferenceNumber: result.ksefReferenceNumber || "",
+      lastAttemptAt: new Date().toISOString(),
+    };
+
+    if (invoiceFromStore) {
+      const invIndex = invoices.findIndex((entry) => entry.id === invoice.id);
+      if (invIndex >= 0) {
+        invoices[invIndex].ksefStatus = result.upoNumber ? "UPO" : "WYSLANA";
+        invoices[invIndex].upoNumber = result.upoNumber || invoices[invIndex].upoNumber || "";
+        invoices[invIndex].ksefReferenceNumber = result.ksefReferenceNumber || invoices[invIndex].ksefReferenceNumber || "";
+        invoices[invIndex].updatedAt = new Date().toISOString();
+      }
+    }
+
+    saveInvoices();
+    saveKsefQueue();
+    renderAll();
+    return;
+  }
+
+  ksefQueue[queueIndex] = {
+    ...ksefQueue[queueIndex],
+    status: "BLAD",
+    lastMessage: result.message || "Błąd wysyłki",
+    lastAttemptAt: new Date().toISOString(),
+  };
+  saveKsefQueue();
+  renderAll();
+}
+
+async function sendInvoiceToKsef(invoice) {
+  const payload = {
+    env: settings.ksefEnv,
+    credentialHint: settings.ksefCredentialHint,
+    xml: generateKsefXmlDraft(invoice),
+    invoice,
+  };
+
+  const bridge = String(settings.ksefBridgeUrl || "").trim();
+  const isDemo = settings.ksefEnv === "demo" || !bridge;
+
+  if (isDemo) {
+    await wait(700);
+    const ref = `KSEF-${new Date().getFullYear()}-${Math.floor(Math.random() * 900000 + 100000)}`;
+    const upo = `UPO-${Math.floor(Math.random() * 900000 + 100000)}`;
+    return {
+      ok: true,
+      message: "Wysłano w trybie demo (symulacja).",
+      ksefReferenceNumber: ref,
+      upoNumber: upo,
+    };
+  }
+
+  try {
+    const response = await fetch(bridge, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Błąd HTTP ${response.status}`,
+      };
+    }
+
+    const body = await response.json().catch(() => ({}));
+
+    if (!body || body.ok !== true) {
+      return {
+        ok: false,
+        message: body && body.message ? body.message : "Backend zwrócił brak potwierdzenia.",
+      };
+    }
+
+    return {
+      ok: true,
+      message: body.message || "Wysłano do KSeF przez backend.",
+      ksefReferenceNumber: body.ksefReferenceNumber || "",
+      upoNumber: body.upoNumber || "",
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message: `Błąd połączenia z backendem: ${error && error.message ? error.message : "nieznany"}`,
+    };
+  }
+}
+
+function removeQueueItem(queueId) {
+  ksefQueue = ksefQueue.filter((item) => item.id !== queueId);
+  saveKsefQueue();
+  renderAll();
 }
 
 function renderItemPresets() {
@@ -1182,14 +1942,264 @@ function renderItemPresets() {
 }
 
 function rememberItemPreset(value) {
-  const text = (value || "").trim();
+  const text = String(value || "").trim();
   if (!text) return;
 
   if (!itemPresets.some((entry) => entry.toLowerCase() === text.toLowerCase())) {
     itemPresets.unshift(text);
-    if (itemPresets.length > 40) itemPresets = itemPresets.slice(0, 40);
+    if (itemPresets.length > 60) itemPresets = itemPresets.slice(0, 60);
     saveItemPresets();
     renderItemPresets();
+  }
+}
+
+function onSaveSettings() {
+  settings = {
+    invoicePrefix: sanitizeInvoicePrefix(dom.settingInvoicePrefix.value),
+    dueDays: clamp(toNumber(dom.settingDueDays.value), 1, 90),
+    defaultCurrency: dom.settingDefaultCurrency.value,
+    defaultPaymentMethod: dom.settingDefaultPaymentMethod.value,
+    ksefEnv: dom.settingKsefEnv.value,
+    ksefBridgeUrl: String(dom.settingKsefBridgeUrl.value || "").trim(),
+    ksefCredentialHint: String(dom.settingKsefCredentialHint.value || "").trim(),
+  };
+
+  saveSettings();
+  applySettingsToFormDefaults();
+  setDueDateFromIssueDate(dom.issueDateInput.value);
+  setDefaultInvoiceNumber();
+  renderKsefConfigInfo();
+
+  alert("Zapisano ustawienia.");
+}
+
+function onSettingsPreviewInput() {
+  renderKsefConfigInfo();
+}
+
+function renderSettingsForm() {
+  dom.settingInvoicePrefix.value = settings.invoicePrefix || "FV";
+  dom.settingDueDays.value = String(clamp(toNumber(settings.dueDays), 1, 90));
+  dom.settingDefaultCurrency.value = settings.defaultCurrency || "PLN";
+  dom.settingDefaultPaymentMethod.value = settings.defaultPaymentMethod || "PRZELEW";
+  dom.settingKsefEnv.value = settings.ksefEnv || "demo";
+  dom.settingKsefBridgeUrl.value = settings.ksefBridgeUrl || "";
+  dom.settingKsefCredentialHint.value = settings.ksefCredentialHint || "";
+}
+
+function exportIssuedCsv() {
+  const filtered = getFilteredInvoices();
+  if (filtered.length === 0) {
+    alert("Brak danych do eksportu CSV dla wybranego filtra.");
+    return;
+  }
+
+  const rows = [
+    [
+      "Numer",
+      "Data wystawienia",
+      "Data usługi",
+      "Termin płatności",
+      "Nabywca",
+      "NIP nabywcy",
+      "Brutto",
+      "Waluta",
+      "Status płatności",
+      "Status KSeF",
+      "Tagi",
+    ],
+  ];
+
+  filtered.forEach((invoice) => {
+    rows.push([
+      invoice.invoiceNumber,
+      invoice.issueDate,
+      invoice.serviceEndDate,
+      invoice.dueDate,
+      invoice.buyer && invoice.buyer.name || "",
+      invoice.buyer && invoice.buyer.nip || "",
+      toFixed2(toNumber(invoice.totals && invoice.totals.gross)),
+      invoice.currency || "PLN",
+      paymentStatusLabel(invoice.paymentStatus),
+      invoiceStatusLabel(invoice.ksefStatus),
+      (invoice.tags || []).join("|"),
+    ]);
+  });
+
+  const csv = rows.map((row) => row.map(csvEscape).join(";")).join("\n");
+  const monthPart = sanitizeFilename(dom.issuedMonthFilter.value || "sprzedaz");
+  downloadBlob(`rejestr-sprzedazy-${monthPart || "filtr"}.csv`, csv, "text/csv;charset=utf-8");
+}
+
+function bulkQueueFilteredInvoices() {
+  const filtered = getFilteredInvoices().filter((invoice) => invoice.ksefStatus === "DO_WYSYLKI");
+  if (filtered.length === 0) {
+    alert("Brak faktur ze statusem 'Do wysyłki' w aktualnym filtrze.");
+    return;
+  }
+
+  let added = 0;
+  filtered.forEach((invoice) => {
+    const exists = ksefQueue.some((item) => item.invoiceId === invoice.id && item.status !== "UPO");
+    if (exists) return;
+
+    ksefQueue.unshift(normalizeQueueItem({
+      id: createId(),
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      env: settings.ksefEnv,
+      status: "OCZEKUJE",
+      attempts: 0,
+      createdAt: new Date().toISOString(),
+      lastMessage: "Dodano zbiorczo",
+    }));
+    added += 1;
+  });
+
+  saveKsefQueue();
+  renderAll();
+  alert(`Dodano ${added} faktur do kolejki.`);
+}
+
+function exportBackup() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    appVersion: "v4",
+    settings,
+    sellers,
+    buyers,
+    invoices,
+    costInvoices,
+    itemPresets,
+    ksefQueue,
+  };
+
+  downloadBlob(`backup-faktury-${toDateInput(new Date())}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+}
+
+async function importBackupFromFile() {
+  const file = dom.importBackupInput.files && dom.importBackupInput.files[0];
+  if (!file) {
+    alert("Wskaż plik backupu JSON.");
+    return;
+  }
+
+  if (!confirm("Import zastąpi obecne dane aplikacji. Kontynuować?")) {
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    invoices = Array.isArray(data.invoices) ? data.invoices.map(normalizeInvoiceRecord) : [];
+    costInvoices = Array.isArray(data.costInvoices) ? data.costInvoices : [];
+    sellers = mergeSellers(defaultSellers, Array.isArray(data.sellers) ? data.sellers : []);
+    buyers = mergeBuyers(defaultBuyers, Array.isArray(data.buyers) ? data.buyers : []);
+    itemPresets = mergePresets(defaultItemPresets, Array.isArray(data.itemPresets) ? data.itemPresets : []);
+    settings = { ...defaultSettings, ...(data.settings || {}) };
+    ksefQueue = Array.isArray(data.ksefQueue) ? data.ksefQueue.map(normalizeQueueItem) : [];
+
+    if (!sellers.some((seller) => seller.id === activeSellerId)) {
+      activeSellerId = sellers[0] ? sellers[0].id : "";
+    }
+
+    saveInvoices();
+    saveCostInvoices();
+    saveSellers();
+    saveBuyers();
+    saveItemPresets();
+    saveSettings();
+    saveKsefQueue();
+    saveActiveSeller();
+
+    renderItemPresets();
+    renderSettingsForm();
+    renderAll();
+
+    dom.importBackupInput.value = "";
+    alert("Import zakończony.");
+  } catch (error) {
+    alert(`Nie udało się zaimportować backupu: ${error && error.message ? error.message : "nieznany błąd"}`);
+  }
+}
+
+function scheduleDraftSave() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveDraft, 220);
+}
+
+function saveDraft() {
+  const seller = getActiveSeller();
+  const draft = {
+    issueDate: dom.issueDateInput.value,
+    serviceEndDate: dom.serviceEndDateInput.value,
+    dueDate: dom.dueDateInput.value,
+    invoiceNumber: dom.invoiceNumberInput.value,
+    ksefStatus: dom.ksefStatusInput.value,
+    paymentMethod: dom.paymentMethodInput.value,
+    paymentStatus: dom.paymentStatusInput.value,
+    currency: dom.currencyInput.value,
+    buyer: {
+      name: dom.buyerNameInput.value,
+      nip: dom.buyerNipInput.value,
+      regon: dom.buyerRegonInput.value,
+      address: dom.buyerAddressInput.value,
+    },
+    note: dom.noteInput.value,
+    tags: dom.tagsInput.value,
+    internalNote: dom.internalNoteInput.value,
+    sellerId: seller ? seller.id : "",
+    items: collectItemRows(),
+    savedAt: new Date().toISOString(),
+  };
+
+  localStorage.setItem(STORAGE.draft, JSON.stringify(draft));
+}
+
+function clearDraft() {
+  localStorage.removeItem(STORAGE.draft);
+}
+
+function restoreDraftIfAvailable() {
+  const raw = localStorage.getItem(STORAGE.draft);
+  if (!raw) return;
+
+  try {
+    const draft = JSON.parse(raw);
+    if (!draft || !draft.savedAt) return;
+
+    const ageMs = Date.now() - new Date(draft.savedAt).getTime();
+    if (ageMs > 1000 * 60 * 60 * 24 * 14) {
+      clearDraft();
+      return;
+    }
+
+    dom.issueDateInput.value = draft.issueDate || dom.issueDateInput.value;
+    dom.serviceEndDateInput.value = draft.serviceEndDate || dom.serviceEndDateInput.value;
+    dom.dueDateInput.value = draft.dueDate || dom.dueDateInput.value;
+    dom.invoiceNumberInput.value = draft.invoiceNumber || dom.invoiceNumberInput.value;
+    dom.ksefStatusInput.value = draft.ksefStatus || dom.ksefStatusInput.value;
+    dom.paymentMethodInput.value = draft.paymentMethod || dom.paymentMethodInput.value;
+    dom.paymentStatusInput.value = draft.paymentStatus || dom.paymentStatusInput.value;
+    dom.currencyInput.value = draft.currency || dom.currencyInput.value;
+
+    fillBuyerIntoForm(draft.buyer || {});
+
+    dom.noteInput.value = draft.note || "";
+    dom.tagsInput.value = draft.tags || "";
+    dom.internalNoteInput.value = draft.internalNote || "";
+
+    if (draft.sellerId && sellers.some((seller) => seller.id === draft.sellerId)) {
+      setActiveSeller(draft.sellerId);
+    }
+
+    dom.invoiceItemsRows.innerHTML = "";
+    const items = Array.isArray(draft.items) && draft.items.length > 0 ? draft.items : [];
+    items.forEach((item) => addItemRow(item));
+    ensureAtLeastOneInvoiceRow();
+  } catch {
+    clearDraft();
   }
 }
 
@@ -1202,6 +2212,41 @@ function invoiceStatusLabel(status) {
 function invoiceStatusClass(status) {
   if (status === "WYSLANA") return "status-sent";
   if (status === "UPO") return "status-upo";
+  return "status-pending";
+}
+
+function paymentMethodLabel(method) {
+  if (method === "GOTOWKA") return "Gotówka";
+  if (method === "KARTA") return "Karta";
+  if (method === "BLIK") return "BLIK";
+  return "Przelew";
+}
+
+function paymentStatusLabel(status) {
+  if (status === "OPLACONA") return "Opłacona";
+  if (status === "CZESCIOWO") return "Częściowo";
+  return "Nieopłacona";
+}
+
+function paymentStatusClass(status) {
+  if (status === "OPLACONA") return "status-paid";
+  if (status === "CZESCIOWO") return "status-partial";
+  return "status-unpaid";
+}
+
+function queueStatusLabel(status) {
+  if (status === "PRZETWARZANIE") return "Przetwarzanie";
+  if (status === "WYSLANA") return "Wysłana";
+  if (status === "UPO") return "UPO";
+  if (status === "BLAD") return "Błąd";
+  return "Oczekuje";
+}
+
+function queueStatusClass(status) {
+  if (status === "PRZETWARZANIE") return "status-processing";
+  if (status === "WYSLANA") return "status-sent";
+  if (status === "UPO") return "status-upo";
+  if (status === "BLAD") return "status-error";
   return "status-pending";
 }
 
@@ -1219,14 +2264,14 @@ function sortMonthKeysDesc(keys) {
 }
 
 function monthKeyToDate(key) {
-  const [mm, yyyy] = key.split(".").map(Number);
-  return new Date(yyyy, mm - 1);
+  const [mm, yyyy] = String(key || "").split(".").map(Number);
+  return new Date(yyyy || 2000, (mm || 1) - 1);
 }
 
 function monthLabelFromKey(key) {
-  const [mm, yyyy] = key.split(".").map(Number);
-  const monthName = MONTHS_PL[Math.max(0, Math.min(11, mm - 1))] || "";
-  return `${monthName} ${yyyy}`;
+  const [mm, yyyy] = String(key || "").split(".").map(Number);
+  const monthName = MONTHS_PL[Math.max(0, Math.min(11, (mm || 1) - 1))] || "";
+  return `${monthName} ${yyyy || ""}`.trim();
 }
 
 function toDateInput(date) {
@@ -1239,6 +2284,7 @@ function toDateInput(date) {
 function toMonthKey(dateStr) {
   if (!dateStr) return "";
   const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
   return `${String(date.getMonth() + 1).padStart(2, "0")}.${date.getFullYear()}`;
 }
 
@@ -1248,6 +2294,10 @@ function formatMoney(value, currency = "PLN") {
     currency,
     minimumFractionDigits: 2,
   }).format(toNumber(value));
+}
+
+function toFixed2(value) {
+  return toNumber(value).toFixed(2);
 }
 
 function toNumber(value) {
@@ -1315,6 +2365,13 @@ function mergePresets(seed, custom) {
   return Array.from(map.values());
 }
 
+function parseTags(value) {
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function createId() {
   if (window.crypto && typeof window.crypto.randomUUID === "function") {
     return window.crypto.randomUUID();
@@ -1329,6 +2386,15 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function escapeXml(value) {
+  return String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
 }
 
 function formatDateTime(iso) {
@@ -1346,10 +2412,55 @@ function formatBytes(size) {
   return `${(value / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function csvEscape(value) {
+  const text = String(value || "");
+  if (/[";\n]/.test(text)) {
+    return `"${text.replaceAll('"', '""')}"`;
+  }
+  return text;
+}
+
+function sanitizeFilename(value) {
+  return String(value || "").trim().replaceAll(/[^a-zA-Z0-9\-_.]/g, "_");
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function startOfDay(date) {
+  const copy = new Date(date);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+function downloadBlob(filename, content, type) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function loadArray(key, fallback) {
   try {
     const parsed = JSON.parse(localStorage.getItem(key) || "null");
     return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadObject(key, fallback) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "null");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : fallback;
   } catch {
     return fallback;
   }
@@ -1373,6 +2484,14 @@ function saveBuyers() {
 
 function saveSellers() {
   saveArray(STORAGE.sellers, sellers);
+}
+
+function saveSettings() {
+  localStorage.setItem(STORAGE.settings, JSON.stringify(settings));
+}
+
+function saveKsefQueue() {
+  saveArray(STORAGE.ksefQueue, ksefQueue);
 }
 
 function saveActiveSeller() {
@@ -1449,7 +2568,8 @@ function downloadCostPdfRecord(record) {
 
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  navigator.serviceWorker.register("/sw.js").catch(() => {
+  const swPath = new URL("./sw.js", window.location.href).pathname;
+  navigator.serviceWorker.register(swPath).catch(() => {
     // no-op for environments where SW is blocked
   });
 }
