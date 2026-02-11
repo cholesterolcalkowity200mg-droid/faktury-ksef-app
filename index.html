@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faktury KSeF - narzędzie robocze</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#eef2f8" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/app-icon.svg" />
+  <link rel="apple-touch-icon" href="icons/app-icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-orb orb-a"></div>
+  <div class="bg-orb orb-b"></div>
+
+  <header class="app-header glass">
+    <div>
+      <p class="eyebrow">Aplikacja fakturowa</p>
+      <h1>Faktury gotowe do KSeF</h1>
+    </div>
+    <div class="header-actions">
+      <button id="copyLastInvoiceBtn" class="btn" type="button">Kopiuj ostatnią</button>
+      <button id="newInvoiceBtn" class="btn btn-primary" type="button">Nowa faktura</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel glass form-panel">
+      <div class="panel-title-row">
+        <h2>Wystawianie faktury</h2>
+        <button id="loadLastForBuyerBtn" class="btn btn-small" type="button">Uzupełnij z ostatniej dla nabywcy</button>
+      </div>
+
+      <form id="invoiceForm" class="stack-form">
+        <label class="search-label">
+          Sprzedawca (nazwa / NIP / adres)
+          <input id="sellerSearch" type="text" placeholder="Wyszukaj sprzedawcę" autocomplete="off" />
+          <div id="sellerSuggestions" class="suggestions" hidden></div>
+        </label>
+        <div id="activeSellerInfo" class="active-person"></div>
+
+        <div class="grid two">
+          <label>
+            Numer faktury
+            <input id="invoiceNumber" name="invoiceNumber" type="text" placeholder="np. FV/02/2026/001" required />
+          </label>
+          <label>
+            Data wystawienia
+            <input id="issueDate" name="issueDate" type="date" required />
+          </label>
+        </div>
+
+        <div class="grid three">
+          <label>
+            Data zakończenia usługi
+            <input id="serviceEndDate" name="serviceEndDate" type="date" required />
+          </label>
+          <label>
+            Termin płatności
+            <input id="dueDate" name="dueDate" type="date" required />
+          </label>
+          <label>
+            Status KSeF
+            <select id="ksefStatus" name="ksefStatus" required>
+              <option value="DO_WYSYLKI">Do wysyłki</option>
+              <option value="WYSLANA">Wysłana</option>
+              <option value="UPO">UPO</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="search-label">
+          Nabywca (nazwa / NIP / REGON / adres)
+          <input id="buyerSearch" name="buyerSearch" type="text" placeholder="Wyszukaj nabywcę" autocomplete="off" />
+          <div id="buyerSuggestions" class="suggestions" hidden></div>
+        </label>
+
+        <div class="grid two">
+          <label>
+            Nazwa nabywcy
+            <input id="buyerName" name="buyerName" type="text" required />
+          </label>
+          <label>
+            NIP
+            <input id="buyerNip" name="buyerNip" type="text" />
+          </label>
+        </div>
+
+        <div class="grid two">
+          <label>
+            REGON
+            <input id="buyerRegon" name="buyerRegon" type="text" />
+          </label>
+          <label>
+            Adres nabywcy
+            <input id="buyerAddress" name="buyerAddress" type="text" required />
+          </label>
+        </div>
+
+        <div class="grid three">
+          <label>
+            Nazwa usługi / towaru
+            <input id="itemName" name="itemName" type="text" list="itemPresets" required />
+            <datalist id="itemPresets"></datalist>
+          </label>
+          <label>
+            Ilość
+            <input id="quantity" name="quantity" type="number" min="1" step="1" value="1" required />
+          </label>
+          <label>
+            Cena netto (PLN)
+            <input id="unitNet" name="unitNet" type="number" min="0" step="0.01" value="0.00" required />
+          </label>
+        </div>
+
+        <div class="grid three">
+          <label>
+            VAT
+            <select id="vatType" name="vatType" required>
+              <option value="ZW">Zwolniony z VAT</option>
+              <option value="23">23%</option>
+              <option value="8">8%</option>
+              <option value="5">5%</option>
+              <option value="0">0%</option>
+            </select>
+          </label>
+          <label>
+            Waluta
+            <select id="currency" name="currency" required>
+              <option value="PLN">PLN</option>
+            </select>
+          </label>
+          <label>
+            Uwagi
+            <input id="invoiceNote" name="invoiceNote" type="text" placeholder="np. Zgodnie z umową" />
+          </label>
+        </div>
+
+        <div class="totals" id="totalsBox">
+          <p><span>Netto</span><strong id="sumNet">0,00 PLN</strong></p>
+          <p><span>VAT</span><strong id="sumVat">0,00 PLN</strong></p>
+          <p><span>Brutto</span><strong id="sumGross">0,00 PLN</strong></p>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Zapisz fakturę</button>
+          <button type="button" class="btn" id="saveBuyerFromFormBtn">Zapisz nabywcę</button>
+          <button type="button" class="btn" id="exportKsefBtn">Eksport KSeF (JSON)</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel glass register-panel">
+      <div class="summary-row" id="summaryCards"></div>
+
+      <div class="segmented" role="tablist" aria-label="Rejestry">
+        <button class="segmented-btn active" id="issuedTabBtn" type="button" data-tab="issued">Faktury sprzedaży</button>
+        <button class="segmented-btn" id="costTabBtn" type="button" data-tab="cost">Koszty + PDF</button>
+      </div>
+
+      <section id="issuedView" class="tab-view active">
+        <div class="list-toolbar">
+          <label>
+            Filtr miesiąca
+            <input id="issuedMonthFilter" type="text" placeholder="np. styczeń 2026 lub 01.2026" />
+          </label>
+          <label>
+            Szukaj
+            <input id="issuedTextFilter" type="text" placeholder="numer, nabywca, NIP" />
+          </label>
+        </div>
+        <div id="invoiceGroups"></div>
+      </section>
+
+      <section id="costView" class="tab-view">
+        <form id="costForm" class="stack-form cost-form">
+          <h3>Nowa faktura kosztowa</h3>
+          <div class="grid two">
+            <label>
+              Numer
+              <input id="costNumber" type="text" required />
+            </label>
+            <label>
+              Dostawca
+              <input id="costSupplier" type="text" required />
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label>
+              NIP dostawcy
+              <input id="costSupplierNip" type="text" />
+            </label>
+            <label>
+              Data wystawienia
+              <input id="costIssueDate" type="date" required />
+            </label>
+            <label>
+              Termin płatności
+              <input id="costDueDate" type="date" required />
+            </label>
+          </div>
+
+          <div class="grid three">
+            <label>
+              Netto
+              <input id="costNet" type="number" min="0" step="0.01" value="0.00" required />
+            </label>
+            <label>
+              VAT
+              <select id="costVatRate">
+                <option value="23">23%</option>
+                <option value="8">8%</option>
+                <option value="5">5%</option>
+                <option value="0">0%</option>
+                <option value="ZW">ZW</option>
+              </select>
+            </label>
+            <label>
+              Status
+              <select id="costStatus">
+                <option value="NIEOPLACONA">Nieopłacona</option>
+                <option value="OPLACONA">Opłacona</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Kategoria
+            <input id="costCategory" type="text" placeholder="np. paliwo, hotel, sprzęt" />
+          </label>
+
+          <div class="actions">
+            <button type="submit" class="btn btn-primary">Zapisz koszt</button>
+          </div>
+        </form>
+
+        <section class="cost-pdf-archive">
+          <div class="panel-title-row">
+            <h3>Archiwum PDF kosztowych</h3>
+            <button id="downloadAllCostPdfsBtn" class="btn btn-small" type="button">Pobierz wszystkie</button>
+          </div>
+          <div class="grid three">
+            <label>
+              Miesiąc
+              <input id="costPdfMonth" type="month" />
+            </label>
+            <label class="file-label">
+              Dodaj pliki PDF
+              <input id="costPdfInput" type="file" accept="application/pdf" multiple />
+            </label>
+            <div class="inline-action">
+              <button id="addCostPdfBtn" type="button" class="btn btn-primary">Dodaj do archiwum</button>
+            </div>
+          </div>
+          <div id="costPdfGroups"></div>
+        </section>
+
+        <div id="costGroups" class="cost-groups"></div>
+      </section>
+    </section>
+
+    <aside class="panel glass side-panel">
+      <section class="side-section">
+        <div class="panel-title-row">
+          <h3>Sprzedawcy</h3>
+          <button id="saveSellerBtn" type="button" class="btn btn-small">Zapisz sprzedawcę</button>
+        </div>
+
+        <label>
+          Wyszukaj sprzedawcę
+          <input id="sellersPanelSearch" type="text" placeholder="nazwa / NIP / adres" />
+        </label>
+
+        <div id="sellersList" class="buyers-list"></div>
+
+        <form id="sellerForm" class="stack-form compact-form">
+          <input id="sellerEditId" type="hidden" />
+          <label>
+            Nazwa / firma
+            <input id="sellerName" type="text" required />
+          </label>
+          <div class="grid two">
+            <label>
+              NIP
+              <input id="sellerNip" type="text" />
+            </label>
+            <label>
+              REGON
+              <input id="sellerRegon" type="text" />
+            </label>
+          </div>
+          <label>
+            Adres
+            <input id="sellerAddress" type="text" required />
+          </label>
+          <div class="grid two">
+            <label>
+              Konto bankowe
+              <input id="sellerBank" type="text" placeholder="26 cyfr" />
+            </label>
+            <label>
+              E-mail
+              <input id="sellerEmail" type="email" />
+            </label>
+          </div>
+        </form>
+      </section>
+
+      <section class="side-section">
+        <div class="panel-title-row">
+          <h3>Zapisani nabywcy</h3>
+          <button id="addBuyerFromFormBtn" type="button" class="btn btn-small">Dodaj z formularza</button>
+        </div>
+
+        <label>
+          Wyszukaj nabywcę
+          <input id="buyersPanelSearch" type="text" placeholder="nazwa / NIP / REGON / adres" />
+        </label>
+        <div id="buyersList" class="buyers-list"></div>
+      </section>
+    </aside>
+  </main>
+
+  <template id="groupTemplate">
+    <article class="month-group">
+      <button class="month-title" type="button"></button>
+      <div class="month-items"></div>
+    </article>
+  </template>
+
+  <template id="invoiceItemTemplate">
+    <div class="invoice-item">
+      <div>
+        <div class="row-title">
+          <strong class="inv-number"></strong>
+          <span class="status-badge"></span>
+        </div>
+        <p class="inv-meta"></p>
+      </div>
+      <div class="invoice-item-actions">
+        <button type="button" class="btn btn-small preview-btn">Podgląd</button>
+        <button type="button" class="btn btn-small status-btn">Status</button>
+        <button type="button" class="btn btn-small pdf-btn">PDF</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="costItemTemplate">
+    <div class="invoice-item cost-item">
+      <div>
+        <div class="row-title">
+          <strong class="cost-number"></strong>
+          <span class="status-badge cost-status"></span>
+        </div>
+        <p class="cost-meta"></p>
+      </div>
+      <div class="invoice-item-actions">
+        <button type="button" class="btn btn-small cost-status-btn">Status</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="costPdfItemTemplate">
+    <div class="invoice-item cost-pdf-item">
+      <div>
+        <strong class="pdf-name"></strong>
+        <p class="cost-meta pdf-meta"></p>
+      </div>
+      <div class="invoice-item-actions">
+        <button type="button" class="btn btn-small pdf-download-btn">Pobierz</button>
+        <button type="button" class="btn btn-small pdf-delete-btn">Usuń</button>
+      </div>
+    </div>
+  </template>
+
+  <dialog id="previewDialog" class="preview-dialog">
+    <div id="previewContent"></div>
+    <form method="dialog" class="dialog-actions">
+      <button id="printPreviewBtn" class="btn" type="button">Drukuj / Zapisz PDF</button>
+      <button class="btn" value="close">Zamknij</button>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
